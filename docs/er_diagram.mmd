@@ -1,0 +1,64 @@
+﻿erDiagram
+    AUTH_USER ||--o{ GENEALOGY : creates
+    AUTH_USER ||--o{ GENEALOGY_COLLABORATOR : invited_user
+    AUTH_USER ||--o{ GENEALOGY_COLLABORATOR : invited_by
+    AUTH_USER ||--o{ MEMBER : created_by
+
+    GENEALOGY ||--o{ MEMBER : contains
+    GENEALOGY ||--o{ GENEALOGY_COLLABORATOR : shared_with
+    GENEALOGY ||--o{ MARRIAGE : has
+
+    MEMBER ||--o{ MEMBER : father_of
+    MEMBER ||--o{ MEMBER : mother_of
+    MEMBER ||--o{ MARRIAGE : spouse1
+    MEMBER ||--o{ MARRIAGE : spouse2
+
+    AUTH_USER {
+      bigint id PK
+      varchar username
+      varchar email
+      bool is_active
+      datetime date_joined
+    }
+
+    GENEALOGY {
+      bigint id PK
+      varchar title
+      varchar surname
+      date compiled_at
+      bigint creator_id FK
+      datetime created_at
+    }
+
+    GENEALOGY_COLLABORATOR {
+      bigint id PK
+      bigint genealogy_id FK
+      bigint user_id FK
+      bigint invited_by_id FK
+      varchar role
+      datetime created_at
+    }
+
+    MEMBER {
+      bigint id PK
+      bigint genealogy_id FK
+      varchar name
+      char gender
+      int birth_year
+      int death_year
+      int generation
+      bigint father_id FK
+      bigint mother_id FK
+      bigint created_by_id FK
+      text bio
+      datetime created_at
+    }
+
+    MARRIAGE {
+      bigint id PK
+      bigint genealogy_id FK
+      bigint spouse1_id FK
+      bigint spouse2_id FK
+      int marriage_year
+      int divorced_year
+    }

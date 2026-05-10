@@ -1,0 +1,15 @@
+﻿{% extends 'base.html' %}
+{% block title %}删除成员{% endblock %}
+{% block content %}
+<div class="card border-danger">
+    <div class="card-body">
+        <h4 class="text-danger">确认删除成员</h4>
+        <p>即将删除：<strong>#{{ member.id }} {{ member.name }}</strong></p>
+        <form method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">确认删除</button>
+            <a href="{% url 'member_list' genealogy.id %}" class="btn btn-secondary">取消</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

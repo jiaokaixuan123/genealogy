@@ -1,0 +1,24 @@
+﻿{% extends 'base.html' %}
+{% block title %}亲缘关系查询{% endblock %}
+{% block content %}
+<h3 class="mb-3">亲缘关系查询 - {{ genealogy.title }}</h3>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <input type="number" name="member_a" class="form-control" placeholder="成员A ID" value="{{ member_a|default:'' }}">
+    </div>
+    <div class="col-md-3">
+        <input type="number" name="member_b" class="form-control" placeholder="成员B ID" value="{{ member_b|default:'' }}">
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-primary">查询</button>
+    </div>
+</form>
+
+{% if result_text %}
+<div class="alert {% if has_relation %}alert-success{% else %}alert-warning{% endif %}">
+    {{ result_text }}
+</div>
+{% else %}
+<div class="alert alert-secondary">输入两个成员ID，查看是否存在亲缘通路。</div>
+{% endif %}
+{% endblock %}

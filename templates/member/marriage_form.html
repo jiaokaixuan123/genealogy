@@ -1,0 +1,15 @@
+﻿{% extends 'base.html' %}
+{% block title %}新增婚姻关系{% endblock %}
+{% block content %}
+<h3 class="mb-3">新增婚姻关系 - {{ genealogy.title }}</h3>
+<div class="card">
+    <div class="card-body">
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit" class="btn btn-primary">保存</button>
+            <a href="{% url 'member_list' genealogy.id %}" class="btn btn-secondary">返回</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

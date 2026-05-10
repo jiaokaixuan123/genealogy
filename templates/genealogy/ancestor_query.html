@@ -1,0 +1,25 @@
+﻿{% extends 'base.html' %}
+{% block title %}祖先查询{% endblock %}
+{% block content %}
+<h3 class="mb-3">祖先查询 - {{ genealogy.title }}</h3>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input type="number" name="member_id" class="form-control" placeholder="输入成员ID" value="{{ request.GET.member_id }}">
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-primary">查询</button>
+    </div>
+</form>
+
+{% if ancestor_lines %}
+<div class="card">
+    <div class="card-body mono">
+        {% for line in ancestor_lines %}
+            <div style="padding-left: {{ line.depth|add:1 }}em;">{{ line.text }}</div>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<div class="alert alert-secondary">输入成员ID后可查看其祖先链路。</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,70 @@
+﻿{% extends 'base.html' %}
+{% block title %}成员管理{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">成员管理 - {{ genealogy.title }}</h3>
+    <div class="d-flex gap-2">
+        <a href="{% url 'member_create' genealogy.id %}" class="btn btn-primary">新增成员</a>
+        <a href="{% url 'marriage_create' genealogy.id %}" class="btn btn-outline-primary">新增婚姻关系</a>
+    </div>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input type="text" class="form-control" name="keyword" placeholder="姓名模糊查询" value="{{ keyword }}">
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-outline-secondary">查询</button>
+    </div>
+</form>
+
+<table class="table table-hover bg-white shadow-sm">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>姓名</th>
+            <th>性别</th>
+            <th>辈分</th>
+            <th>出生年</th>
+            <th>去世年</th>
+            <th>父</th>
+            <th>母</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for m in members %}
+        <tr>
+            <td>{{ m.id }}</td>
+            <td>{{ m.name }}</td>
+            <td>{{ m.get_gender_display }}</td>
+            <td>{{ m.generation }}</td>
+            <td>{{ m.birth_year|default:'-' }}</td>
+            <td>{{ m.death_year|default:'-' }}</td>
+            <td>{% if m.father %}{{ m.father.id }}{% else %}-{% endif %}</td>
+            <td>{% if m.mother %}{{ m.mother.id }}{% else %}-{% endif %}</td>
+            <td>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'member_relation' genealogy.id m.id %}">关系</a>
+                <a class="btn btn-sm btn-outline-warning" href="{% url 'member_edit' genealogy.id m.id %}">编辑</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'member_delete' genealogy.id m.id %}">删除</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted">无成员数据</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="card mt-3">
+    <div class="card-body">
+        <h5>婚姻关系</h5>
+        <ul class="mb-0">
+            {% for mr in marriages %}
+                <li>{{ mr.spouse1.id }}-{{ mr.spouse1.name }} ↔ {{ mr.spouse2.id }}-{{ mr.spouse2.name }} {% if mr.marriage_year %}({{ mr.marriage_year }}){% endif %}</li>
+            {% empty %}
+                <li class="text-muted">暂无婚姻关系</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}

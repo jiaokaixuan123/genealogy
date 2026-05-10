@@ -1,0 +1,15 @@
+﻿{% extends 'base.html' %}
+{% block title %}{% if is_edit %}编辑成员{% else %}新增成员{% endif %}{% endblock %}
+{% block content %}
+<h3 class="mb-3">{% if is_edit %}编辑成员{% else %}新增成员{% endif %} - {{ genealogy.title }}</h3>
+<div class="card">
+    <div class="card-body">
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit" class="btn btn-primary">保存</button>
+            <a href="{% url 'member_list' genealogy.id %}" class="btn btn-secondary">返回</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

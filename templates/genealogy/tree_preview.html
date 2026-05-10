@@ -1,0 +1,25 @@
+﻿{% extends 'base.html' %}
+{% block title %}树形预览{% endblock %}
+{% block content %}
+<h3 class="mb-3">树形预览 - {{ genealogy.title }}</h3>
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input type="number" name="root_member_id" class="form-control" placeholder="输入根成员ID" value="{{ request.GET.root_member_id }}">
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-primary">查询</button>
+    </div>
+</form>
+
+{% if tree_lines %}
+<div class="card">
+    <div class="card-body mono">
+        {% for line in tree_lines %}
+            <div style="padding-left: {{ line.depth|add:1 }}em;">{{ line.text }}</div>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<div class="alert alert-secondary">输入成员ID后可查看其后代树。</div>
+{% endif %}
+{% endblock %}

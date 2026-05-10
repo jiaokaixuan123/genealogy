@@ -1,0 +1,15 @@
+﻿{% extends 'base.html' %}
+{% block title %}删除族谱{% endblock %}
+{% block content %}
+<div class="card border-danger">
+    <div class="card-body">
+        <h4 class="text-danger">确认删除族谱</h4>
+        <p>即将删除：<strong>#{{ genealogy.id }} {{ genealogy.title }}</strong>。该操作不可恢复。</p>
+        <form method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">确认删除</button>
+            <a href="{% url 'genealogy_list' %}" class="btn btn-secondary">取消</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

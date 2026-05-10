@@ -1,0 +1,45 @@
+﻿{% extends 'base.html' %}
+{% block title %}族谱管理{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">族谱管理</h3>
+    <a href="{% url 'genealogy_create' %}" class="btn btn-primary">新建族谱</a>
+</div>
+
+<table class="table table-hover bg-white shadow-sm">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>谱名</th>
+            <th>姓氏</th>
+            <th>修谱时间</th>
+            <th>创建者</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for g in genealogies %}
+        <tr>
+            <td>{{ g.id }}</td>
+            <td>{{ g.title }}</td>
+            <td>{{ g.surname }}</td>
+            <td>{{ g.compiled_at }}</td>
+            <td>{{ g.creator.username }}</td>
+            <td>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'member_list' g.id %}">成员</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'tree_preview' g.id %}">树</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'ancestor_query' g.id %}">祖先</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'kinship_query' g.id %}">亲缘</a>
+                {% if user.id == g.creator_id %}
+                    <a class="btn btn-sm btn-outline-warning" href="{% url 'genealogy_edit' g.id %}">编辑</a>
+                    <a class="btn btn-sm btn-outline-info" href="{% url 'genealogy_invite' g.id %}">邀请</a>
+                    <a class="btn btn-sm btn-outline-danger" href="{% url 'genealogy_delete' g.id %}">删除</a>
+                {% endif %}
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted">暂无族谱</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

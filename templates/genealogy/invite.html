@@ -1,0 +1,35 @@
+﻿{% extends 'base.html' %}
+{% block title %}邀请协作者{% endblock %}
+{% block content %}
+<h3 class="mb-3">邀请协作者 - {{ genealogy.title }}</h3>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-6">{{ form.username.label_tag }}{{ form.username }}</div>
+            <div class="col-md-2"><button type="submit" class="btn btn-primary">邀请</button></div>
+        </form>
+        {% if form.errors %}
+            <div class="text-danger mt-2">{{ form.errors }}</div>
+        {% endif %}
+    </div>
+</div>
+
+<table class="table table-striped bg-white">
+    <thead>
+        <tr><th>用户名</th><th>角色</th><th>邀请人</th><th>时间</th></tr>
+    </thead>
+    <tbody>
+        {% for item in collaborators %}
+        <tr>
+            <td>{{ item.user.username }}</td>
+            <td>{{ item.role }}</td>
+            <td>{% if item.invited_by %}{{ item.invited_by.username }}{% else %}-{% endif %}</td>
+            <td>{{ item.created_at }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="text-center text-muted">暂无协作者</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,36 @@
+﻿{% extends 'base.html' %}
+{% block title %}成员关系{% endblock %}
+{% block content %}
+<h3 class="mb-3">成员关系 - #{{ member.id }} {{ member.name }}</h3>
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <h5>配偶</h5>
+                <ul>
+                    {% for s in spouses %}
+                        <li>{{ s.id }} - {{ s.name }}</li>
+                    {% empty %}
+                        <li class="text-muted">无配偶记录</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <h5>子女</h5>
+                <ul>
+                    {% for c in children %}
+                        <li>{{ c.id }} - {{ c.name }}</li>
+                    {% empty %}
+                        <li class="text-muted">无子女记录</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<a href="{% url 'member_list' genealogy.id %}" class="btn btn-secondary mt-3">返回成员列表</a>
+{% endblock %}
