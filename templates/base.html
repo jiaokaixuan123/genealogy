@@ -22,6 +22,17 @@
                     <li class="nav-item"><a class="nav-link" href="{% url 'genealogy_list' %}">族谱管理</a></li>
                 {% endif %}
             </ul>
+            {% if user.is_authenticated and nav_genealogies %}
+                <form class="d-flex me-3" method="get" action="{% url 'dashboard' %}">
+                    <select class="form-select form-select-sm" name="genealogy_id" onchange="this.form.submit()">
+                        {% for g in nav_genealogies %}
+                            <option value="{{ g.id }}" {% if nav_current_genealogy and g.id == nav_current_genealogy.id %}selected{% endif %}>
+                                #{{ g.id }} {{ g.title }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </form>
+            {% endif %}
             <ul class="navbar-nav ms-auto">
                 {% if user.is_authenticated %}
                     <li class="nav-item"><span class="nav-link">{{ user.username }}</span></li>

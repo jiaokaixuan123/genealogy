@@ -46,7 +46,7 @@ DB_NAME=family_tree
 DB_USER=postgres
 DB_PASSWORD=postgres
 ```
-
+![1778685894724](image/README/1778685894724.png)
 ### 2.3 执行迁移并运行
 
 ```bash

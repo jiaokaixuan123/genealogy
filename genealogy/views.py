@@ -1,5 +1,5 @@
 ﻿from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
@@ -48,26 +48,48 @@ def login_view(request):
     return render(request, "auth/login.html", {"form": form})
 
 
-def _genealogy_for_user(user, genealogy_id):
+def logout_view(request):
+    logout(request)
+    return redirect("login")
+
+
+def _genealogy_for_user(user, genealogy_id, request=None):
     queryset = accessible_genealogies(user)
-    return get_object_or_404(queryset, id=genealogy_id)
+    genealogy = get_object_or_404(queryset, id=genealogy_id)
+    if request is not None:
+        request.session["current_genealogy_id"] = genealogy.id
+    return genealogy
+
+
+def _dashboard_selection(request):
+    genealogies = accessible_genealogies(request.user)
+    selected_genealogy = None
+
+    requested_id = request.GET.get("genealogy_id")
+    session_id = request.session.get("current_genealogy_id")
+
+    for candidate_id in (requested_id, session_id):
+        if candidate_id:
+            selected_genealogy = genealogies.filter(id=candidate_id).first()
+            if selected_genealogy:
+                break
+
+    if selected_genealogy is None and genealogies.exists():
+        selected_genealogy = genealogies.first()
+
+    if selected_genealogy:
+        request.session["current_genealogy_id"] = selected_genealogy.id
+
+    return genealogies, selected_genealogy
 
 
 @login_required
 def dashboard_view(request):
-    genealogies = accessible_genealogies(request.user)
-
-    selected_id = request.GET.get("genealogy_id")
-    selected_genealogy = None
+    genealogies, selected_genealogy = _dashboard_selection(request)
     member_stats = None
     lifespan_stat = None
 
-    if genealogies.exists():
-        if selected_id:
-            selected_genealogy = _genealogy_for_user(request.user, selected_id)
-        else:
-            selected_genealogy = genealogies.first()
-
+    if selected_genealogy:
         members = selected_genealogy.members.all()
         total_count = members.count()
         male_count = members.filter(gender=Member.Gender.MALE).count()
@@ -116,7 +138,7 @@ def genealogy_create_view(request):
 
 @login_required
 def genealogy_edit_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     if genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以编辑族谱基本信息。")
 
@@ -131,7 +153,7 @@ def genealogy_edit_view(request, genealogy_id):
 
 @login_required
 def genealogy_delete_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     if genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以删除族谱。")
 
@@ -145,7 +167,7 @@ def genealogy_delete_view(request, genealogy_id):
 
 @login_required
 def genealogy_invite_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     if genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以邀请协作者。")
 
@@ -184,7 +206,7 @@ def genealogy_invite_view(request, genealogy_id):
 
 @login_required
 def member_list_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
     keyword = request.GET.get("keyword", "").strip()
     members = genealogy.members.all().order_by("id")
@@ -207,7 +229,7 @@ def member_list_view(request, genealogy_id):
 
 @login_required
 def member_create_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
     form = MemberForm(request.POST or None, genealogy=genealogy)
     if request.method == "POST" and form.is_valid():
@@ -223,7 +245,7 @@ def member_create_view(request, genealogy_id):
 
 @login_required
 def member_edit_view(request, genealogy_id, member_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     member = get_object_or_404(Member, id=member_id, genealogy=genealogy)
 
     form = MemberForm(request.POST or None, instance=member, genealogy=genealogy)
@@ -241,7 +263,7 @@ def member_edit_view(request, genealogy_id, member_id):
 
 @login_required
 def member_delete_view(request, genealogy_id, member_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     member = get_object_or_404(Member, id=member_id, genealogy=genealogy)
 
     if request.method == "POST":
@@ -254,7 +276,7 @@ def member_delete_view(request, genealogy_id, member_id):
 
 @login_required
 def marriage_create_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
     form = MarriageForm(request.POST or None, genealogy=genealogy)
     if request.method == "POST" and form.is_valid():
@@ -269,7 +291,7 @@ def marriage_create_view(request, genealogy_id):
 
 @login_required
 def tree_preview_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     root_member_id = request.GET.get("root_member_id")
 
     tree_lines = []
@@ -291,7 +313,7 @@ def tree_preview_view(request, genealogy_id):
 
 @login_required
 def ancestor_query_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     member_id = request.GET.get("member_id")
 
     ancestor_lines = []
@@ -313,7 +335,7 @@ def ancestor_query_view(request, genealogy_id):
 
 @login_required
 def kinship_query_view(request, genealogy_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
     member_a = request.GET.get("member_a")
     member_b = request.GET.get("member_b")
@@ -354,7 +376,7 @@ def kinship_query_view(request, genealogy_id):
 
 @login_required
 def member_relation_view(request, genealogy_id, member_id):
-    genealogy = _genealogy_for_user(request.user, genealogy_id)
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     member = get_object_or_404(Member, id=member_id, genealogy=genealogy)
 
     spouses = Member.objects.filter(

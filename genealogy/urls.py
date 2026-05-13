@@ -7,7 +7,7 @@ urlpatterns = [
     path("", views.dashboard_view, name="dashboard"),
     path("register/", views.register_view, name="register"),
     path("login/", views.login_view, name="login"),
-    path("logout/", LogoutView.as_view(), name="logout"),
+    path("logout/", views.logout_view, name="logout"),
 
     path("genealogies/", views.genealogy_list_view, name="genealogy_list"),
     path("genealogies/new/", views.genealogy_create_view, name="genealogy_create"),

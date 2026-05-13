@@ -1,0 +1,10 @@
+flowchart LR
+    U["用户浏览器"] --> URL["URL 路由层<br/>zupu_system/urls.py<br/>genealogy/urls.py"]
+    URL --> V["视图控制层<br/>genealogy/views.py"]
+    V --> F["表单校验层<br/>genealogy/forms.py"]
+    V --> S["业务查询层<br/>genealogy/services.py<br/>（递归 CTE / 统计）"]
+    V --> M["数据模型层<br/>genealogy/models.py"]
+    M --> DB["PostgreSQL<br/>成员/婚姻/协作者等表"]
+    V --> T["模板渲染层<br/>templates/*.html"]
+    T --> U
+    S --> DB

@@ -50,6 +50,12 @@ FEMALE_GIVEN = [
     "Yue", "Ting", "Xin", "Min", "Juan", "Rui", "Yun", "Qiao", "Fei", "Yan",
 ]
 
+GENERATION_MARKERS = [
+    "An", "Bai", "Cheng", "De", "En", "Fu", "Gui", "He", "Jia", "Kang",
+    "Li", "Mu", "Nian", "Qing", "Ren", "Shou", "Tai", "Wen", "Xin", "Yi",
+    "Zhao", "Zhi", "Hong", "Kun", "Rong", "Shan", "Tong", "Xian", "Yuan", "Zong",
+]
+
 
 @dataclass
 class MemberRow:
@@ -77,9 +83,17 @@ class MarriageRow:
     divorced_year: int | None
 
 
-def random_name(surname: str, gender: str) -> str:
+def random_name(surname: str, gender: str, generation: int, serial: int) -> str:
+    markers = GENERATION_MARKERS[(generation - 1) % len(GENERATION_MARKERS)]
+    pool = MALE_GIVEN if gender == "M" else FEMALE_GIVEN
     given = random.choice(MALE_GIVEN if gender == "M" else FEMALE_GIVEN)
-    return f"{surname} {given}"
+    second = pool[(serial + generation) % len(pool)]
+
+    # Keep a small amount of deliberate same-name data for the course requirement.
+    if serial % 37 == 0:
+        return f"{surname} {markers}{given}"
+
+    return f"{surname} {markers}{given}{second}"
 
 
 def maybe_death_year(birth_year: int) -> int | None:
@@ -125,7 +139,7 @@ def generate_family(
         row = MemberRow(
             id=member_id,
             genealogy_id=genealogy_id,
-            name=random_name(surname, gender),
+            name=random_name(surname, gender, generation, member_id),
             gender=gender,
             birth_year=byear,
             death_year=dyear,

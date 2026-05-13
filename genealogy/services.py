@@ -113,9 +113,22 @@ def ancestor_rows(genealogy_id, member_id):
         ) x ON TRUE
         JOIN genealogy_member p ON p.id = x.parent_id
         WHERE NOT p.id = ANY(a.path)
+    ),
+    ranked AS (
+        SELECT
+            id,
+            name,
+            gender,
+            generation,
+            depth,
+            child_id,
+            relation,
+            ROW_NUMBER() OVER (PARTITION BY id ORDER BY depth, child_id NULLS LAST) AS rn
+        FROM ancestors
     )
     SELECT id, name, gender, generation, depth, child_id, relation
-    FROM ancestors
+    FROM ranked
+    WHERE rn = 1
     ORDER BY depth, id;
     """
 
@@ -137,7 +150,106 @@ def ancestor_rows(genealogy_id, member_id):
     ]
 
 
-def kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=16):
+def kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=64):
+    blood_path = blood_kinship_path(genealogy_id, member_a_id, member_b_id)
+    if blood_path:
+        return blood_path
+
+    direct_marriage_path = direct_marriage_kinship_path(genealogy_id, member_a_id, member_b_id)
+    if direct_marriage_path:
+        return direct_marriage_path
+
+    return graph_kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=max_depth)
+
+
+def blood_kinship_path(genealogy_id, member_a_id, member_b_id):
+    sql = """
+    WITH RECURSIVE
+    a_ancestors AS (
+        SELECT id, ARRAY[id] AS path
+        FROM genealogy_member
+        WHERE genealogy_id = %s AND id = %s
+
+        UNION ALL
+
+        SELECT p.id, a.path || p.id
+        FROM a_ancestors a
+        JOIN genealogy_member child ON child.id = a.id
+        JOIN LATERAL (
+            SELECT child.father_id AS parent_id WHERE child.father_id IS NOT NULL
+            UNION ALL
+            SELECT child.mother_id AS parent_id WHERE child.mother_id IS NOT NULL
+        ) x ON TRUE
+        JOIN genealogy_member p ON p.id = x.parent_id
+        WHERE NOT p.id = ANY(a.path)
+    ),
+    b_ancestors AS (
+        SELECT id, ARRAY[id] AS path
+        FROM genealogy_member
+        WHERE genealogy_id = %s AND id = %s
+
+        UNION ALL
+
+        SELECT p.id, b.path || p.id
+        FROM b_ancestors b
+        JOIN genealogy_member child ON child.id = b.id
+        JOIN LATERAL (
+            SELECT child.father_id AS parent_id WHERE child.father_id IS NOT NULL
+            UNION ALL
+            SELECT child.mother_id AS parent_id WHERE child.mother_id IS NOT NULL
+        ) x ON TRUE
+        JOIN genealogy_member p ON p.id = x.parent_id
+        WHERE NOT p.id = ANY(b.path)
+    )
+    SELECT a.path, b.path
+    FROM a_ancestors a
+    JOIN b_ancestors b ON b.id = a.id
+    ORDER BY array_length(a.path, 1) + array_length(b.path, 1)
+    LIMIT 1;
+    """
+
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [genealogy_id, member_a_id, genealogy_id, member_b_id])
+        row = cursor.fetchone()
+
+    if not row:
+        return None
+
+    a_path, b_path = row
+    combined_path = list(a_path) + list(reversed(b_path[:-1]))
+    return {
+        "ids": combined_path,
+        "relations": ["blood"] * max(len(combined_path) - 1, 0),
+    }
+
+
+def direct_marriage_kinship_path(genealogy_id, member_a_id, member_b_id):
+    sql = """
+    SELECT 1
+    FROM genealogy_marriage
+    WHERE genealogy_id = %s
+      AND (
+          (spouse1_id = %s AND spouse2_id = %s)
+          OR
+          (spouse1_id = %s AND spouse2_id = %s)
+      )
+    LIMIT 1;
+    """
+
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [genealogy_id, member_a_id, member_b_id, member_b_id, member_a_id])
+        row = cursor.fetchone()
+
+    if not row:
+        return None
+
+    return {
+        "ids": [member_a_id, member_b_id],
+        "relations": ["marriage"],
+    }
+
+
+def graph_kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=64):
     sql = """
     WITH RECURSIVE edges AS (
         SELECT father_id AS src, id AS dst, 'parent-child'::text AS rel
