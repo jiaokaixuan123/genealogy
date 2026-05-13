@@ -12,6 +12,7 @@ from .models import Genealogy, GenealogyCollaborator, Marriage, Member
 from .services import (
     accessible_genealogies,
     ancestor_rows,
+    build_kinship_graph,
     build_indent_text,
     descendant_rows,
     kinship_path,
@@ -341,6 +342,7 @@ def kinship_query_view(request, genealogy_id):
     member_b = request.GET.get("member_b")
 
     result_text = None
+    result_graph = None
     has_relation = None
 
     if member_a and member_b:
@@ -357,6 +359,7 @@ def kinship_query_view(request, genealogy_id):
                 if path_info:
                     has_relation = True
                     result_text = stringify_kinship_path(path_info)
+                    result_graph = build_kinship_graph(path_info)
                 else:
                     has_relation = False
                     result_text = "未找到亲缘关系通路。"
@@ -367,6 +370,7 @@ def kinship_query_view(request, genealogy_id):
         {
             "genealogy": genealogy,
             "result_text": result_text,
+            "result_graph": result_graph,
             "has_relation": has_relation,
             "member_a": member_a,
             "member_b": member_b,

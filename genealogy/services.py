@@ -151,6 +151,10 @@ def ancestor_rows(genealogy_id, member_id):
 
 
 def kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=64):
+    direct_family_path = direct_family_kinship_path(genealogy_id, member_a_id, member_b_id)
+    if direct_family_path:
+        return direct_family_path
+
     blood_path = blood_kinship_path(genealogy_id, member_a_id, member_b_id)
     if blood_path:
         return blood_path
@@ -160,6 +164,38 @@ def kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=64):
         return direct_marriage_path
 
     return graph_kinship_path(genealogy_id, member_a_id, member_b_id, max_depth=max_depth)
+
+
+def direct_family_kinship_path(genealogy_id, member_a_id, member_b_id):
+    members = member_detail_map([member_a_id, member_b_id])
+    member_a = members.get(member_a_id)
+    member_b = members.get(member_b_id)
+
+    if not member_a or not member_b:
+        return None
+
+    if member_a["genealogy_id"] != genealogy_id or member_b["genealogy_id"] != genealogy_id:
+        return None
+
+    if member_a["father_id"] == member_b_id:
+        return {"ids": [member_a_id, member_b_id], "relations": ["father"]}
+    if member_a["mother_id"] == member_b_id:
+        return {"ids": [member_a_id, member_b_id], "relations": ["mother"]}
+    if member_b["father_id"] == member_a_id:
+        return {"ids": [member_a_id, member_b_id], "relations": [child_relation_label(member_b)]}
+    if member_b["mother_id"] == member_a_id:
+        return {"ids": [member_a_id, member_b_id], "relations": [child_relation_label(member_b)]}
+
+    direct_marriage_path = direct_marriage_kinship_path(genealogy_id, member_a_id, member_b_id)
+    if direct_marriage_path:
+        return direct_marriage_path
+
+    shared_father = member_a["father_id"] and member_a["father_id"] == member_b["father_id"]
+    shared_mother = member_a["mother_id"] and member_a["mother_id"] == member_b["mother_id"]
+    if shared_father or shared_mother:
+        return {"ids": [member_a_id, member_b_id], "relations": [sibling_relation_label(member_b)]}
+
+    return None
 
 
 def blood_kinship_path(genealogy_id, member_a_id, member_b_id):
@@ -345,6 +381,157 @@ def member_name_map(member_ids):
     return {row[0]: row[1] for row in rows}
 
 
+def member_detail_map(member_ids):
+    if not member_ids:
+        return {}
+
+    placeholders = ",".join(["%s"] * len(member_ids))
+    sql = f"""
+    SELECT id, genealogy_id, name, gender, generation, father_id, mother_id
+    FROM genealogy_member
+    WHERE id IN ({placeholders})
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(sql, member_ids)
+        rows = cursor.fetchall()
+
+    return {
+        row[0]: {
+            "id": row[0],
+            "genealogy_id": row[1],
+            "name": row[2],
+            "gender": row[3],
+            "generation": row[4],
+            "father_id": row[5],
+            "mother_id": row[6],
+        }
+        for row in rows
+    }
+
+
+def marriage_pair_set(member_ids):
+    if not member_ids:
+        return set()
+
+    placeholders = ",".join(["%s"] * len(member_ids))
+    sql = f"""
+    SELECT spouse1_id, spouse2_id
+    FROM genealogy_marriage
+    WHERE spouse1_id IN ({placeholders}) AND spouse2_id IN ({placeholders})
+    """
+    params = member_ids + member_ids
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+
+    pairs = set()
+    for spouse1_id, spouse2_id in rows:
+        pairs.add((spouse1_id, spouse2_id))
+        pairs.add((spouse2_id, spouse1_id))
+    return pairs
+
+
+def child_relation_label(member):
+    return "daughter" if member["gender"] == "F" else "son"
+
+
+def sibling_relation_label(member):
+    if member["gender"] == "M":
+        return "brother"
+    if member["gender"] == "F":
+        return "sister"
+    return "sibling"
+
+
+def relation_label_between(from_member, to_member, marriage_pairs):
+    if from_member["father_id"] == to_member["id"]:
+        return "父亲"
+    if from_member["mother_id"] == to_member["id"]:
+        return "母亲"
+    if to_member["father_id"] == from_member["id"] or to_member["mother_id"] == from_member["id"]:
+        return "女儿" if to_member["gender"] == "F" else "儿子"
+    if (from_member["id"], to_member["id"]) in marriage_pairs:
+        return "配偶"
+
+    shared_father = from_member["father_id"] and from_member["father_id"] == to_member["father_id"]
+    shared_mother = from_member["mother_id"] and from_member["mother_id"] == to_member["mother_id"]
+    if shared_father or shared_mother:
+        if to_member["gender"] == "M":
+            return "兄弟"
+        if to_member["gender"] == "F":
+            return "姐妹"
+        return "兄弟姐妹"
+
+    return "亲缘"
+
+
+def relation_type_label(relation):
+    return {
+        "father": "父亲",
+        "mother": "母亲",
+        "son": "儿子",
+        "daughter": "女儿",
+        "brother": "兄弟",
+        "sister": "姐妹",
+        "sibling": "兄弟姐妹",
+        "marriage": "配偶",
+        "blood": "血缘",
+        "parent-child": "亲子",
+    }.get(relation, relation)
+
+
+def build_kinship_graph(path_info):
+    ids = path_info["ids"]
+    relation_hints = path_info.get("relations", [])
+    members = member_detail_map(ids)
+    marriage_pairs = marriage_pair_set(ids)
+
+    nodes = [
+        {
+            "id": member_id,
+            "name": members.get(member_id, {}).get("name", "Unknown"),
+            "gender": members.get(member_id, {}).get("gender", "U"),
+            "generation": members.get(member_id, {}).get("generation"),
+        }
+        for member_id in ids
+    ]
+
+    edges = []
+    for index in range(len(ids) - 1):
+        from_member = members.get(ids[index])
+        to_member = members.get(ids[index + 1])
+        if from_member and to_member:
+            label = relation_label_between(from_member, to_member, marriage_pairs)
+        else:
+            label = relation_type_label(relation_hints[index] if index < len(relation_hints) else "亲缘")
+
+        edges.append(
+            {
+                "from": ids[index],
+                "to": ids[index + 1],
+                "label": label,
+            }
+        )
+
+    steps = []
+    for index, node in enumerate(nodes):
+        steps.append(
+            {
+                "node": node,
+                "edge": edges[index] if index < len(edges) else None,
+            }
+        )
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "steps": steps,
+        "summary": " -> ".join(
+            f"{edge['from']} --{edge['label']}--> {edge['to']}" for edge in edges
+        ),
+    }
+
+
 def lifespan_generation_stats(genealogy_id):
     sql = """
     SELECT generation,
@@ -384,15 +571,14 @@ def build_indent_text(rows, relation_field=None):
 
 
 def stringify_kinship_path(path_info):
-    ids = path_info["ids"]
-    rels = path_info["relations"]
-    name_dict = member_name_map(ids)
+    graph = build_kinship_graph(path_info)
+    if not graph["nodes"]:
+        return ""
 
     segments = []
-    for index, member_id in enumerate(ids):
-        label = f"{member_id}:{name_dict.get(member_id, 'Unknown')}"
-        segments.append(label)
-        if index < len(rels):
-            segments.append(f"--{rels[index]}-->")
+    for index, node in enumerate(graph["nodes"]):
+        segments.append(f"{node['id']}:{node['name']}")
+        if index < len(graph["edges"]):
+            segments.append(f"--{graph['edges'][index]['label']}-->")
 
     return " ".join(segments)

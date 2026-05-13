@@ -15,9 +15,28 @@
 </form>
 
 {% if result_text %}
-<div class="alert {% if has_relation %}alert-success{% else %}alert-warning{% endif %}">
-    {{ result_text }}
-</div>
+    {% if result_graph %}
+        <div class="bg-white border rounded p-3 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% for step in result_graph.steps %}
+                    <div class="border rounded px-3 py-2 bg-light">
+                        <div class="fw-semibold">#{{ step.node.id }} {{ step.node.name }}</div>
+                        <div class="text-muted small">第{{ step.node.generation }}代 · {{ step.node.gender }}</div>
+                    </div>
+                    {% if step.edge %}
+                        <div class="text-primary fw-semibold px-2">-- {{ step.edge.label }} --&gt;</div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        <div class="alert alert-success mono">
+            {{ result_text }}
+        </div>
+    {% else %}
+        <div class="alert {% if has_relation %}alert-success{% else %}alert-warning{% endif %}">
+            {{ result_text }}
+        </div>
+    {% endif %}
 {% else %}
 <div class="alert alert-secondary">输入两个成员ID，查看是否存在亲缘通路。</div>
 {% endif %}
