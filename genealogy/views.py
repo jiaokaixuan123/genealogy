@@ -3,6 +3,7 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,7 +14,6 @@ from .services import (
     accessible_genealogies,
     ancestor_rows,
     build_kinship_graph,
-    build_indent_text,
     descendant_rows,
     kinship_path,
     lifespan_generation_stats,
@@ -210,18 +210,26 @@ def member_list_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
     keyword = request.GET.get("keyword", "").strip()
-    members = genealogy.members.all().order_by("id")
+    members = genealogy.members.select_related("father", "mother").order_by("id")
     if keyword:
         members = members.filter(name__icontains=keyword)
 
-    marriages = genealogy.marriages.select_related("spouse1", "spouse2").order_by("id")
+    # 分页：每页10条
+    paginator = Paginator(members, 10)
+    page_number = request.GET.get("page")
+    page_obj = paginator.get_page(page_number)
+
+    marriages = genealogy.marriages.select_related("spouse1", "spouse2").filter(
+        Q(spouse1__in=page_obj.object_list) | Q(spouse2__in=page_obj.object_list)
+    ).order_by("id")
 
     return render(
         request,
         "member/list.html",
         {
             "genealogy": genealogy,
-            "members": members,
+            "members": page_obj,
+            "page_obj": page_obj,
             "keyword": keyword,
             "marriages": marriages,
         },
@@ -295,20 +303,19 @@ def tree_preview_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     root_member_id = request.GET.get("root_member_id")
 
-    tree_lines = []
+    tree_rows = []
     root_member = None
     if root_member_id:
         root_member = genealogy.members.filter(id=root_member_id).first()
         if root_member:
-            rows = descendant_rows(genealogy.id, root_member.id)
-            tree_lines = build_indent_text(rows)
+            tree_rows = descendant_rows(genealogy.id, root_member.id)
         else:
             messages.error(request, "输入的成员ID不存在。")
 
     return render(
         request,
         "genealogy/tree_preview.html",
-        {"genealogy": genealogy, "root_member": root_member, "tree_lines": tree_lines},
+        {"genealogy": genealogy, "root_member": root_member, "tree_rows": tree_rows},
     )
 
 
@@ -317,20 +324,19 @@ def ancestor_query_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
     member_id = request.GET.get("member_id")
 
-    ancestor_lines = []
+    ancestor_data = []
     member = None
     if member_id:
         member = genealogy.members.filter(id=member_id).first()
         if member:
-            rows = ancestor_rows(genealogy.id, member.id)
-            ancestor_lines = build_indent_text(rows, relation_field="relation")
+            ancestor_data = ancestor_rows(genealogy.id, member.id)
         else:
             messages.error(request, "输入的成员ID不存在。")
 
     return render(
         request,
         "genealogy/ancestor_query.html",
-        {"genealogy": genealogy, "member": member, "ancestor_lines": ancestor_lines},
+        {"genealogy": genealogy, "member": member, "ancestor_data": ancestor_data},
     )
 
 

@@ -3,3 +3,15 @@
 .env
 db.sqlite3
 staticfiles/
+.agents
+.codex
+.cursor
+.githooks
+.github
+.idea
+.kiro
+.shared
+.venv
+artifacts
+docs
+

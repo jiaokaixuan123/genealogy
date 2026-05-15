@@ -1,43 +1,123 @@
 ﻿{% extends 'base.html' %}
-{% block title %}亲缘关系查询{% endblock %}
+{% block title %}亲缘关系查询 - {{ genealogy.title }}{% endblock %}
+{% block extra_css %}
+<style>
+    .kinship-chain {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        padding: 20px;
+    }
+    .kinship-person {
+        padding: 8px 14px;
+        border-radius: 8px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        text-align: center;
+        min-width: 80px;
+    }
+    .kinship-person .name {
+        font-weight: 600;
+        font-size: 0.95rem;
+        margin-bottom: 2px;
+    }
+    .kinship-person .meta {
+        font-size: 0.72rem;
+        color: #718096;
+    }
+    .kinship-person.start {
+        border-color: #5b8def;
+        background: #ebf4ff;
+    }
+    .kinship-person.end {
+        border-color: #e57373;
+        background: #fff5f5;
+    }
+    .kinship-relation {
+        display: flex;
+        align-items: center;
+        padding: 4px 10px;
+        font-size: 0.8rem;
+        color: #4a5568;
+        font-weight: 500;
+    }
+    .kinship-relation::before {
+        content: '';
+        width: 20px;
+        height: 2px;
+        background: #a0aec0;
+        margin-right: 4px;
+    }
+    .kinship-relation::after {
+        content: '';
+        width: 20px;
+        height: 2px;
+        background: #a0aec0;
+        margin-left: 4px;
+    }
+    .kinship-relation .arrow {
+        margin: 0 2px;
+    }
+</style>
+{% endblock %}
 {% block content %}
-<h3 class="mb-3">亲缘关系查询 - {{ genealogy.title }}</h3>
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-3">
-        <input type="number" name="member_a" class="form-control" placeholder="成员A ID" value="{{ member_a|default:'' }}">
+<div class="page-header">
+    <h3>亲缘关系查询 - {{ genealogy.title }}</h3>
+</div>
+
+<form method="get" class="row g-2 mb-3 align-items-end">
+    <div class="col-auto">
+        <label class="form-label small text-muted mb-1">成员A ID</label>
+        <input type="number" name="member_a" class="form-control form-control-sm" placeholder="成员A" value="{{ member_a|default:'' }}" style="width: 140px;">
     </div>
-    <div class="col-md-3">
-        <input type="number" name="member_b" class="form-control" placeholder="成员B ID" value="{{ member_b|default:'' }}">
+    <div class="col-auto">
+        <label class="form-label small text-muted mb-1">成员B ID</label>
+        <input type="number" name="member_b" class="form-control form-control-sm" placeholder="成员B" value="{{ member_b|default:'' }}" style="width: 140px;">
     </div>
-    <div class="col-md-2">
-        <button type="submit" class="btn btn-primary">查询</button>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">查询亲缘</button>
     </div>
 </form>
 
 {% if result_text %}
     {% if result_graph %}
-        <div class="bg-white border rounded p-3 mb-3">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                {% for step in result_graph.steps %}
-                    <div class="border rounded px-3 py-2 bg-light">
-                        <div class="fw-semibold">#{{ step.node.id }} {{ step.node.name }}</div>
-                        <div class="text-muted small">第{{ step.node.generation }}代 · {{ step.node.gender }}</div>
-                    </div>
-                    {% if step.edge %}
-                        <div class="text-primary fw-semibold px-2">-- {{ step.edge.label }} --&gt;</div>
-                    {% endif %}
-                {% endfor %}
-            </div>
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-light">
+            <span class="small fw-semibold">亲缘通路（共 {{ result_graph.nodes|length }} 人）</span>
         </div>
-        <div class="alert alert-success mono">
-            {{ result_text }}
+        <div class="kinship-chain">
+            {% for step in result_graph.steps %}
+                <div class="kinship-person {% if forloop.first %}start{% elif forloop.last %}end{% endif %}">
+                    <div class="name">{{ step.node.name }}</div>
+                    <div class="meta">#{{ step.node.id }} | 第{{ step.node.generation }}代</div>
+                </div>
+                {% if step.edge %}
+                <div class="kinship-relation">
+                    {{ step.edge.label }}
+                </div>
+                {% endif %}
+            {% endfor %}
         </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="small text-muted mb-1">链路摘要</div>
+            <code class="d-block p-2 bg-light rounded" style="font-size: 0.85rem; word-break: break-all;">{{ result_text }}</code>
+        </div>
+    </div>
     {% else %}
-        <div class="alert {% if has_relation %}alert-success{% else %}alert-warning{% endif %}">
+        <div class="alert {% if has_relation %}alert-info{% else %}alert-warning{% endif %}">
             {{ result_text }}
         </div>
     {% endif %}
 {% else %}
-<div class="alert alert-secondary">输入两个成员ID，查看是否存在亲缘通路。</div>
+<div class="card shadow-sm">
+    <div class="card-body text-center py-4 text-muted">
+        输入两个成员ID，查看是否存在亲缘通路。
+    </div>
+</div>
 {% endif %}
 {% endblock %}

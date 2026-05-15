@@ -28,32 +28,23 @@ assert sum(GENEALOGY_SIZES) == 100000
 MAX_GENERATION = 30
 
 SURNAMES = [
-    "Li",
-    "Wang",
-    "Zhang",
-    "Liu",
-    "Chen",
-    "Yang",
-    "Huang",
-    "Zhao",
-    "Wu",
-    "Zhou",
+    "李", "王", "张", "刘", "陈", "杨", "黄", "赵", "吴", "周",
 ]
 
 MALE_GIVEN = [
-    "Guang", "Ming", "Qiang", "Wei", "Jian", "Tao", "Peng", "Bo", "Lei", "Kai",
-    "Chao", "Yu", "Hao", "Jun", "Bin", "Sheng", "Long", "Yong", "Ning", "Han",
+    "伟", "强", "磊", "军", "勇", "杰", "涛", "明", "超", "华",
+    "刚", "辉", "鹏", "飞", "斌", "波", "宁", "龙", "浩", "凯",
 ]
 
 FEMALE_GIVEN = [
-    "Lan", "Fang", "Jing", "Na", "Ying", "Xia", "Mei", "Qin", "Ling", "Hua",
-    "Yue", "Ting", "Xin", "Min", "Juan", "Rui", "Yun", "Qiao", "Fei", "Yan",
+    "芳", "娜", "敏", "静", "丽", "霞", "秀", "娟", "英", "华",
+    "慧", "婷", "雪", "琳", "晶", "燕", "玲", "萍", "红", "梅",
 ]
 
 GENERATION_MARKERS = [
-    "An", "Bai", "Cheng", "De", "En", "Fu", "Gui", "He", "Jia", "Kang",
-    "Li", "Mu", "Nian", "Qing", "Ren", "Shou", "Tai", "Wen", "Xin", "Yi",
-    "Zhao", "Zhi", "Hong", "Kun", "Rong", "Shan", "Tong", "Xian", "Yuan", "Zong",
+    "安", "柏", "承", "德", "恩", "福", "贵", "和", "嘉", "康",
+    "礼", "茂", "年", "庆", "仁", "寿", "泰", "文", "信", "义",
+    "兆", "志", "宏", "坤", "荣", "善", "同", "贤", "元", "宗",
 ]
 
 
@@ -84,16 +75,22 @@ class MarriageRow:
 
 
 def random_name(surname: str, gender: str, generation: int, serial: int) -> str:
-    markers = GENERATION_MARKERS[(generation - 1) % len(GENERATION_MARKERS)]
+    """生成两字或三字中文姓名。约30%为两字名，70%为三字名。允许重名。"""
     pool = MALE_GIVEN if gender == "M" else FEMALE_GIVEN
-    given = random.choice(MALE_GIVEN if gender == "M" else FEMALE_GIVEN)
-    second = pool[(serial + generation) % len(pool)]
+    given = random.choice(pool)
 
-    # Keep a small amount of deliberate same-name data for the course requirement.
-    if serial % 37 == 0:
-        return f"{surname} {markers}{given}"
-
-    return f"{surname} {markers}{given}{second}"
+    # 约30%概率生成两字名（姓+单字），70%生成三字名（姓+双字）
+    if random.random() < 0.30:
+        return f"{surname}{given}"
+    else:
+        # 三字名：姓 + 辈分字/随机字 + 名字
+        marker = GENERATION_MARKERS[(generation - 1) % len(GENERATION_MARKERS)]
+        # 一半用辈分字，一半用随机第二字，增加多样性
+        if random.random() < 0.5:
+            return f"{surname}{marker}{given}"
+        else:
+            second = random.choice(pool)
+            return f"{surname}{given}{second}"
 
 
 def maybe_death_year(birth_year: int) -> int | None:
@@ -143,7 +140,7 @@ def generate_family(
             gender=gender,
             birth_year=byear,
             death_year=dyear,
-            bio=f"Generation {generation} member in {surname} family.",
+            bio=f"第{generation}代{surname}氏族人。",
             generation=generation,
             father_id=father_id,
             mother_id=mother_id,
@@ -303,7 +300,7 @@ def main() -> None:
         genealogies.append(
             {
                 "id": idx,
-                "title": f"{surname} Clan Chronicle {idx}",
+                "title": f"{surname}氏族谱",
                 "surname": surname,
                 "compiled_at": f"2026-0{(idx % 9) + 1}-01",
                 "creator_id": creator_id,

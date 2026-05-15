@@ -1,25 +1,117 @@
 ﻿{% extends 'base.html' %}
-{% block title %}树形预览{% endblock %}
+{% block title %}树形预览 - {{ genealogy.title }}{% endblock %}
+{% block extra_css %}
+<style>
+    .tree-container {
+        padding: 16px;
+        overflow-x: auto;
+    }
+    .tree-row {
+        display: flex;
+        align-items: center;
+        padding: 3px 0;
+    }
+    .tree-indent {
+        display: inline-flex;
+        align-items: center;
+    }
+    .tree-branch {
+        width: 20px;
+        height: 100%;
+        border-left: 2px solid #cbd5e0;
+        margin-right: 0;
+    }
+    .tree-connector {
+        width: 16px;
+        border-bottom: 2px solid #cbd5e0;
+        height: 50%;
+        align-self: flex-end;
+    }
+    .tree-card {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 12px;
+        border-radius: 6px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        font-size: 0.88rem;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        transition: box-shadow 0.15s;
+    }
+    .tree-card:hover {
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .tree-card.depth-0 {
+        background: #edf2f7;
+        border-color: #a0aec0;
+        font-weight: 600;
+    }
+    .tree-card .gender-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .tree-card .gender-dot.male { background: #5b8def; }
+    .tree-card .gender-dot.female { background: #e57373; }
+    .tree-card .gender-dot.unknown { background: #bdbdbd; }
+    .tree-card .gen-badge {
+        font-size: 0.72rem;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: #f7fafc;
+        border: 1px solid #e2e8f0;
+        color: #718096;
+    }
+</style>
+{% endblock %}
 {% block content %}
-<h3 class="mb-3">树形预览 - {{ genealogy.title }}</h3>
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-4">
-        <input type="number" name="root_member_id" class="form-control" placeholder="输入根成员ID" value="{{ request.GET.root_member_id }}">
+<div class="page-header">
+    <h3>树形预览 - {{ genealogy.title }}</h3>
+</div>
+
+<form method="get" class="row g-2 mb-3 align-items-end">
+    <div class="col-auto">
+        <label class="form-label small text-muted mb-1">根成员ID</label>
+        <input type="number" name="root_member_id" class="form-control form-control-sm" placeholder="输入成员ID" value="{{ request.GET.root_member_id }}" style="width: 160px;">
     </div>
-    <div class="col-md-2">
-        <button type="submit" class="btn btn-primary">查询</button>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">查询后代</button>
     </div>
+    {% if root_member %}
+    <div class="col-auto">
+        <span class="text-muted small">根节点：<strong>{{ root_member.name }}</strong>（第{{ root_member.generation }}代）共 {{ tree_rows|length }} 人</span>
+    </div>
+    {% endif %}
 </form>
 
-{% if tree_lines %}
-<div class="card">
-    <div class="card-body mono">
-        {% for line in tree_lines %}
-            <div style="padding-left: {{ line.depth|add:1 }}em;">{{ line.text }}</div>
+{% if tree_rows %}
+<div class="card shadow-sm">
+    <div class="tree-container">
+        {% for row in tree_rows %}
+        <div class="tree-row">
+            {% if row.depth > 0 %}
+            <span style="width: {{ row.depth }}em; display: inline-block;"></span>
+            <span class="tree-connector"></span>
+            {% endif %}
+            <span class="tree-card {% if row.depth == 0 %}depth-0{% endif %}">
+                <span class="gender-dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
+                <span>{{ row.name }}</span>
+                <span class="gen-badge">第{{ row.generation }}代</span>
+                <span class="text-muted" style="font-size:0.75rem;">#{{ row.id }}</span>
+            </span>
+        </div>
         {% endfor %}
     </div>
 </div>
+{% elif root_member %}
+<div class="alert alert-secondary">该成员无后代记录。</div>
 {% else %}
-<div class="alert alert-secondary">输入成员ID后可查看其后代树。</div>
+<div class="card shadow-sm">
+    <div class="card-body text-center py-4 text-muted">
+        输入成员ID，查看其后代层级树。
+    </div>
+</div>
 {% endif %}
 {% endblock %}

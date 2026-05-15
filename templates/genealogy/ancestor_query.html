@@ -1,25 +1,118 @@
 ﻿{% extends 'base.html' %}
-{% block title %}祖先查询{% endblock %}
+{% block title %}祖先查询 - {{ genealogy.title }}{% endblock %}
+{% block extra_css %}
+<style>
+    .ancestor-chain {
+        position: relative;
+        padding-left: 24px;
+    }
+    .ancestor-chain::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: linear-gradient(to bottom, #a0aec0, #e2e8f0);
+    }
+    .ancestor-node {
+        position: relative;
+        margin: 8px 0;
+        padding: 8px 14px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .ancestor-node::before {
+        content: '';
+        position: absolute;
+        left: -17px;
+        top: 50%;
+        width: 12px;
+        height: 2px;
+        background: #a0aec0;
+    }
+    .ancestor-node.root-node {
+        background: #edf2f7;
+        border-color: #a0aec0;
+        font-weight: 600;
+    }
+    .ancestor-node .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .ancestor-node .dot.male { background: #5b8def; }
+    .ancestor-node .dot.female { background: #e57373; }
+    .ancestor-node .dot.unknown { background: #bdbdbd; }
+    .ancestor-node .relation-tag {
+        font-size: 0.72rem;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: #ebf4ff;
+        color: #3182ce;
+        border: 1px solid #bee3f8;
+    }
+    .ancestor-node .gen-tag {
+        font-size: 0.72rem;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: #f7fafc;
+        color: #718096;
+        border: 1px solid #e2e8f0;
+    }
+</style>
+{% endblock %}
 {% block content %}
-<h3 class="mb-3">祖先查询 - {{ genealogy.title }}</h3>
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-4">
-        <input type="number" name="member_id" class="form-control" placeholder="输入成员ID" value="{{ request.GET.member_id }}">
+<div class="page-header">
+    <h3>祖先查询 - {{ genealogy.title }}</h3>
+</div>
+
+<form method="get" class="row g-2 mb-3 align-items-end">
+    <div class="col-auto">
+        <label class="form-label small text-muted mb-1">成员ID</label>
+        <input type="number" name="member_id" class="form-control form-control-sm" placeholder="输入成员ID" value="{{ request.GET.member_id }}" style="width: 160px;">
     </div>
-    <div class="col-md-2">
-        <button type="submit" class="btn btn-primary">查询</button>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">追溯祖先</button>
     </div>
+    {% if member %}
+    <div class="col-auto">
+        <span class="text-muted small">查询对象：<strong>{{ member.name }}</strong>（第{{ member.generation }}代）共找到 {{ ancestor_data|length }} 位祖先</span>
+    </div>
+    {% endif %}
 </form>
 
-{% if ancestor_lines %}
-<div class="card">
-    <div class="card-body mono">
-        {% for line in ancestor_lines %}
-            <div style="padding-left: {{ line.depth|add:1 }}em;">{{ line.text }}</div>
-        {% endfor %}
+{% if ancestor_data %}
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="ancestor-chain">
+            {% for row in ancestor_data %}
+            <div class="ancestor-node {% if row.depth == 0 %}root-node{% endif %}">
+                <span class="dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
+                <span>{{ row.name }}</span>
+                <span class="gen-tag">第{{ row.generation }}代</span>
+                {% if row.relation %}
+                <span class="relation-tag">{{ row.relation }}</span>
+                {% endif %}
+                <span class="text-muted" style="font-size:0.75rem;">#{{ row.id }}</span>
+            </div>
+            {% endfor %}
+        </div>
     </div>
 </div>
+{% elif member %}
+<div class="alert alert-secondary">该成员无祖先记录（可能是始祖）。</div>
 {% else %}
-<div class="alert alert-secondary">输入成员ID后可查看其祖先链路。</div>
+<div class="card shadow-sm">
+    <div class="card-body text-center py-4 text-muted">
+        输入成员ID，向上追溯其历代祖先。
+    </div>
+</div>
 {% endif %}
 {% endblock %}

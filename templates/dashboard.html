@@ -1,76 +1,110 @@
 ﻿{% extends 'base.html' %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}首页 - 寻根溯源{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h3 class="mb-0">Dashboard</h3>
-    <a href="{% url 'genealogy_create' %}" class="btn btn-primary">新建族谱</a>
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h3>首页概览</h3>
+    <a href="{% url 'genealogy_create' %}" class="btn btn-primary btn-sm">+ 新建族谱</a>
 </div>
 
 {% if genealogies %}
-<form method="get" class="mb-3">
-    <label class="form-label">选择族谱</label>
-    <div class="input-group">
-        <select class="form-select" name="genealogy_id">
-            {% for g in genealogies %}
-                <option value="{{ g.id }}" {% if selected_genealogy and g.id == selected_genealogy.id %}selected{% endif %}>
-                    #{{ g.id }} {{ g.title }}（{{ g.surname }}）
-                </option>
-            {% endfor %}
-        </select>
-        <button type="submit" class="btn btn-outline-secondary">切换</button>
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <form method="get">
+                    <label class="form-label text-muted small mb-1">当前族谱</label>
+                    <select class="form-select form-select-sm" name="genealogy_id" onchange="this.form.submit()">
+                        {% for g in genealogies %}
+                            <option value="{{ g.id }}" {% if selected_genealogy and g.id == selected_genealogy.id %}selected{% endif %}>
+                                {{ g.title }}（{{ g.surname }}）
+                            </option>
+                        {% endfor %}
+                    </select>
+                </form>
+            </div>
+        </div>
     </div>
-</form>
+
+    {% if selected_genealogy and member_stats %}
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="text-muted small mb-1">家族总人数</div>
+                <div class="fs-2 fw-bold" style="color: var(--brand-color);">{{ member_stats.total }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="text-muted small mb-1">男 / 女</div>
+                <div class="fs-4 fw-bold">
+                    <span style="color: #5b8def;">{{ member_stats.male }}</span>
+                    <span class="text-muted mx-1">/</span>
+                    <span style="color: #e57373;">{{ member_stats.female }}</span>
+                </div>
+                <div class="small text-muted">{{ member_stats.male_ratio }}% / {{ member_stats.female_ratio }}%</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body text-center">
+                <div class="text-muted small mb-1">最长寿辈分</div>
+                {% if lifespan_stat %}
+                <div class="fs-4 fw-bold" style="color: var(--accent);">第{{ lifespan_stat.generation }}代</div>
+                <div class="small text-muted">平均 {{ lifespan_stat.avg_lifespan }} 岁</div>
+                {% else %}
+                <div class="fs-5 text-muted">暂无数据</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
 
 {% if selected_genealogy %}
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card card-kpi">
-            <div class="card-body">
-                <h6>家族总人数</h6>
-                <div class="display-6">{{ member_stats.total }}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-kpi">
-            <div class="card-body">
-                <h6>男性比例</h6>
-                <div class="display-6">{{ member_stats.male_ratio }}%</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-kpi">
-            <div class="card-body">
-                <h6>女性比例</h6>
-                <div class="display-6">{{ member_stats.female_ratio }}%</div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="card mb-3">
+<div class="card shadow-sm mb-4">
     <div class="card-body">
-        <h5>{{ selected_genealogy.title }}（{{ selected_genealogy.surname }}）</h5>
-        <p class="mb-2">修谱时间：{{ selected_genealogy.compiled_at }}</p>
-        {% if lifespan_stat %}
-            <p class="mb-0">平均寿命最长代际：第 {{ lifespan_stat.generation }} 代（{{ lifespan_stat.avg_lifespan }} 岁）</p>
-        {% else %}
-            <p class="mb-0 text-muted">暂无完整生卒年数据，无法统计平均寿命。</p>
-        {% endif %}
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h5 class="card-title mb-1">{{ selected_genealogy.title }}</h5>
+                <p class="text-muted small mb-0">姓氏：{{ selected_genealogy.surname }} | 修谱时间：{{ selected_genealogy.compiled_at }}</p>
+            </div>
+            <a href="{% url 'genealogy_edit' selected_genealogy.id %}" class="btn btn-outline-secondary btn-sm">编辑</a>
+        </div>
     </div>
 </div>
 
-<div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-outline-primary" href="{% url 'member_list' selected_genealogy.id %}">成员管理</a>
-    <a class="btn btn-outline-primary" href="{% url 'genealogy_invite' selected_genealogy.id %}">邀请协作者</a>
-    <a class="btn btn-outline-primary" href="{% url 'tree_preview' selected_genealogy.id %}">树形预览</a>
-    <a class="btn btn-outline-primary" href="{% url 'ancestor_query' selected_genealogy.id %}">祖先查询</a>
-    <a class="btn btn-outline-primary" href="{% url 'kinship_query' selected_genealogy.id %}">亲缘链路查询</a>
+<div class="row g-2">
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'member_list' selected_genealogy.id %}">成员管理</a>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'genealogy_invite' selected_genealogy.id %}">邀请协作</a>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'tree_preview' selected_genealogy.id %}">树形预览</a>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'ancestor_query' selected_genealogy.id %}">祖先查询</a>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'kinship_query' selected_genealogy.id %}">亲缘查询</a>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <a class="btn btn-outline-secondary w-100 py-2" href="{% url 'marriage_create' selected_genealogy.id %}">添加婚姻</a>
+    </div>
 </div>
 {% endif %}
 
 {% else %}
-<div class="alert alert-info">暂无可访问族谱，先创建一个。</div>
+<div class="card shadow-sm">
+    <div class="card-body text-center py-5">
+        <h5>暂无可访问的族谱</h5>
+        <p class="text-muted">创建你的第一个族谱，开始记录家族传承</p>
+        <a href="{% url 'genealogy_create' %}" class="btn btn-primary">创建族谱</a>
+    </div>
+</div>
 {% endif %}
 {% endblock %}
