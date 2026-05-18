@@ -7,6 +7,8 @@ from .models import Genealogy
 
 
 def accessible_genealogies(user):
+    if user.is_superuser:
+        return Genealogy.objects.all().order_by("-created_at")
     return (
         Genealogy.objects.filter(Q(creator=user) | Q(genealogycollaborator__user=user))
         .distinct()
@@ -14,16 +16,16 @@ def accessible_genealogies(user):
     )
 
 
-def descendant_rows(genealogy_id, root_member_id):
+def descendant_rows(genealogy_id, root_member_id, max_depth=3):
     sql = """
     WITH RECURSIVE edges AS (
-        SELECT id AS child_id, father_id AS parent_id
+        SELECT id AS child_id, father_id AS parent_id, 0::smallint AS parent_priority
         FROM genealogy_member
         WHERE genealogy_id = %s AND father_id IS NOT NULL
 
         UNION ALL
 
-        SELECT id AS child_id, mother_id AS parent_id
+        SELECT id AS child_id, mother_id AS parent_id, 1::smallint AS parent_priority
         FROM genealogy_member
         WHERE genealogy_id = %s AND mother_id IS NOT NULL
     ),
@@ -35,6 +37,7 @@ def descendant_rows(genealogy_id, root_member_id):
             m.generation,
             0 AS depth,
             NULL::bigint AS parent_id,
+            NULL::smallint AS parent_priority,
             ARRAY[m.id] AS path
         FROM genealogy_member m
         WHERE m.genealogy_id = %s AND m.id = %s
@@ -48,19 +51,42 @@ def descendant_rows(genealogy_id, root_member_id):
             c.generation,
             ft.depth + 1 AS depth,
             e.parent_id,
+            e.parent_priority,
             ft.path || c.id
         FROM family_tree ft
         JOIN edges e ON e.parent_id = ft.id
         JOIN genealogy_member c ON c.id = e.child_id
         WHERE NOT c.id = ANY(ft.path)
+          AND ft.depth + 1 <= %s
+    ),
+    ranked AS (
+        SELECT
+            id,
+            name,
+            gender,
+            generation,
+            depth,
+            parent_id,
+            parent_priority,
+            ROW_NUMBER() OVER (
+                PARTITION BY id
+                ORDER BY depth, parent_priority NULLS LAST, parent_id NULLS LAST
+            ) AS rn
+        FROM family_tree
     )
-    SELECT id, name, gender, generation, depth, parent_id
-    FROM family_tree
+    SELECT id, name, gender, generation, depth, parent_id,
+           (EXISTS(
+               SELECT 1 FROM genealogy_member ch
+               WHERE ch.genealogy_id = %s
+                 AND (ch.father_id = ranked.id OR ch.mother_id = ranked.id)
+           )) AS has_children
+    FROM ranked
+    WHERE rn = 1
     ORDER BY depth, id;
     """
 
     with connection.cursor() as cursor:
-        cursor.execute(sql, [genealogy_id, genealogy_id, genealogy_id, root_member_id])
+        cursor.execute(sql, [genealogy_id, genealogy_id, genealogy_id, root_member_id, max_depth, genealogy_id])
         rows = cursor.fetchall()
 
     return [
@@ -71,6 +97,7 @@ def descendant_rows(genealogy_id, root_member_id):
             "generation": row[3],
             "depth": row[4],
             "parent_id": row[5],
+            "has_children": row[6],
         }
         for row in rows
     ]

@@ -2,63 +2,123 @@
 {% block title %}亲缘关系查询 - {{ genealogy.title }}{% endblock %}
 {% block extra_css %}
 <style>
-    .kinship-chain {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px;
-        padding: 20px;
+    /* Vertical kinship path */
+    .kinship-path {
+        padding: 16px 20px;
+        position: relative;
     }
-    .kinship-person {
-        padding: 8px 14px;
-        border-radius: 8px;
+
+    .kinship-step {
+        display: flex;
+        align-items: flex-start;
+        margin-bottom: 0;
+    }
+
+    /* Left timeline column */
+    .step-timeline {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 32px;
+        flex-shrink: 0;
+    }
+    .step-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #cbd5e0;
+        border: 2px solid #fff;
+        box-shadow: 0 0 0 2px #cbd5e0;
+        flex-shrink: 0;
+        z-index: 1;
+    }
+    .step-dot.start { background: #5b8def; box-shadow: 0 0 0 2px #5b8def; }
+    .step-dot.end { background: #e57373; box-shadow: 0 0 0 2px #e57373; }
+    .step-line {
+        width: 2px;
+        flex: 1;
+        min-height: 24px;
+        background: #e2e8f0;
+    }
+
+    /* Person card in the path */
+    .step-person {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        margin-left: 12px;
+        border-radius: 6px;
         background: #fff;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        text-align: center;
-        min-width: 80px;
+        font-size: 0.85rem;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
     }
-    .kinship-person .name {
+    .step-person.person-start {
+        background: #ebf4ff;
+        border-color: #90cdf4;
         font-weight: 600;
-        font-size: 0.95rem;
-        margin-bottom: 2px;
     }
-    .kinship-person .meta {
-        font-size: 0.72rem;
+    .step-person.person-end {
+        background: #fff5f5;
+        border-color: #feb2b2;
+        font-weight: 600;
+    }
+    .step-person .gender-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .step-person .gender-dot.male { background: #5b8def; }
+    .step-person .gender-dot.female { background: #e57373; }
+    .step-person .gender-dot.unknown { background: #bdbdbd; }
+    .step-person .gen-badge {
+        font-size: 0.68rem;
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: #f7fafc;
+        border: 1px solid #e2e8f0;
         color: #718096;
     }
-    .kinship-person.start {
-        border-color: #5b8def;
-        background: #ebf4ff;
+    .step-person .member-id {
+        font-size: 0.68rem;
+        color: #a0aec0;
     }
-    .kinship-person.end {
-        border-color: #e57373;
-        background: #fff5f5;
-    }
-    .kinship-relation {
+
+    /* Relation label between two persons */
+    .step-relation {
         display: flex;
         align-items: center;
-        padding: 4px 10px;
+        margin-left: 44px;
+        padding: 4px 0;
+    }
+    .step-relation .rel-label {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: #4a5568;
+        background: #f7fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 2px 8px;
+    }
+    .step-relation .rel-arrow {
+        color: #a0aec0;
+        font-size: 0.75rem;
+        margin: 0 4px;
+    }
+
+    /* Summary */
+    .kinship-summary {
+        margin-top: 16px;
+        padding: 12px 16px;
+        background: #f7fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
         font-size: 0.8rem;
         color: #4a5568;
-        font-weight: 500;
-    }
-    .kinship-relation::before {
-        content: '';
-        width: 20px;
-        height: 2px;
-        background: #a0aec0;
-        margin-right: 4px;
-    }
-    .kinship-relation::after {
-        content: '';
-        width: 20px;
-        height: 2px;
-        background: #a0aec0;
-        margin-left: 4px;
-    }
-    .kinship-relation .arrow {
-        margin: 0 2px;
+        word-break: break-all;
+        line-height: 1.6;
     }
 </style>
 {% endblock %}
@@ -69,12 +129,30 @@
 
 <form method="get" class="row g-2 mb-3 align-items-end">
     <div class="col-auto">
-        <label class="form-label small text-muted mb-1">成员A ID</label>
-        <input type="number" name="member_a" class="form-control form-control-sm" placeholder="成员A" value="{{ member_a|default:'' }}" style="width: 140px;">
+        <label class="form-label small text-muted mb-1">成员A</label>
+        <input
+            type="text"
+            name="member_a"
+            class="form-control form-control-sm js-member-search-input"
+            data-search-url="{% url 'member_search_api' genealogy.id %}"
+            placeholder="输入姓名或ID"
+            value="{{ member_a|default:'' }}"
+            style="width: 240px;"
+            autocomplete="off"
+        >
     </div>
     <div class="col-auto">
-        <label class="form-label small text-muted mb-1">成员B ID</label>
-        <input type="number" name="member_b" class="form-control form-control-sm" placeholder="成员B" value="{{ member_b|default:'' }}" style="width: 140px;">
+        <label class="form-label small text-muted mb-1">成员B</label>
+        <input
+            type="text"
+            name="member_b"
+            class="form-control form-control-sm js-member-search-input"
+            data-search-url="{% url 'member_search_api' genealogy.id %}"
+            placeholder="输入姓名或ID"
+            value="{{ member_b|default:'' }}"
+            style="width: 240px;"
+            autocomplete="off"
+        >
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-primary btn-sm">查询亲缘</button>
@@ -85,17 +163,29 @@
     {% if result_graph %}
     <div class="card shadow-sm mb-3">
         <div class="card-header bg-light">
-            <span class="small fw-semibold">亲缘通路（共 {{ result_graph.nodes|length }} 人）</span>
+            <span class="small fw-semibold">亲缘通路（共 {{ result_graph.nodes|length }} 人，{{ result_graph.edges|length }} 步）</span>
         </div>
-        <div class="kinship-chain">
+        <div class="kinship-path">
             {% for step in result_graph.steps %}
-                <div class="kinship-person {% if forloop.first %}start{% elif forloop.last %}end{% endif %}">
-                    <div class="name">{{ step.node.name }}</div>
-                    <div class="meta">#{{ step.node.id }} | 第{{ step.node.generation }}代</div>
+                {# Person node #}
+                <div class="kinship-step">
+                    <div class="step-timeline">
+                        <span class="step-dot {% if forloop.first %}start{% elif forloop.last %}end{% endif %}"></span>
+                        {% if not forloop.last %}<span class="step-line"></span>{% endif %}
+                    </div>
+                    <div class="step-person {% if forloop.first %}person-start{% elif forloop.last %}person-end{% endif %}">
+                        <span class="gender-dot {% if step.node.gender == 'M' %}male{% elif step.node.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
+                        <span>{{ step.node.name }}</span>
+                        <span class="gen-badge">第{{ step.node.generation }}代</span>
+                        <span class="member-id">#{{ step.node.id }}</span>
+                    </div>
                 </div>
+
+                {# Relation label between this person and the next #}
                 {% if step.edge %}
-                <div class="kinship-relation">
-                    {{ step.edge.label }}
+                <div class="step-relation">
+                    <span class="rel-arrow">↓</span>
+                    <span class="rel-label">{{ step.edge.label }}</span>
                 </div>
                 {% endif %}
             {% endfor %}
@@ -105,7 +195,7 @@
     <div class="card shadow-sm">
         <div class="card-body">
             <div class="small text-muted mb-1">链路摘要</div>
-            <code class="d-block p-2 bg-light rounded" style="font-size: 0.85rem; word-break: break-all;">{{ result_text }}</code>
+            <div class="kinship-summary">{{ result_text }}</div>
         </div>
     </div>
     {% else %}

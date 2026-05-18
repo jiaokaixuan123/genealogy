@@ -31,6 +31,12 @@ SURNAMES = [
     "李", "王", "张", "刘", "陈", "杨", "黄", "赵", "吴", "周",
 ]
 
+# 用于嫁入女性的姓氏池（排除当前族谱本姓）
+OTHER_SURNAMES = [
+    "林", "郑", "何", "马", "罗", "梁", "宋", "唐", "许", "邓",
+    "冯", "韩", "曹", "曾", "彭", "萧", "蔡", "潘", "田", "董",
+]
+
 MALE_GIVEN = [
     "伟", "强", "磊", "军", "勇", "杰", "涛", "明", "超", "华",
     "刚", "辉", "鹏", "飞", "斌", "波", "宁", "龙", "浩", "凯",
@@ -74,8 +80,14 @@ class MarriageRow:
     divorced_year: int | None
 
 
-def random_name(surname: str, gender: str, generation: int, serial: int) -> str:
-    """生成两字或三字中文姓名。约30%为两字名，70%为三字名。允许重名。"""
+def random_name(surname: str, gender: str, generation: int, serial: int, is_married_in: bool = False) -> str:
+    """生成两字或三字中文姓名。约30%为两字名，70%为三字名。允许重名。
+    
+    如果 is_married_in=True，则使用随机异姓（模拟嫁入/入赘）。
+    """
+    if is_married_in:
+        surname = random.choice(OTHER_SURNAMES)
+    
     pool = MALE_GIVEN if gender == "M" else FEMALE_GIVEN
     given = random.choice(pool)
 
@@ -85,12 +97,12 @@ def random_name(surname: str, gender: str, generation: int, serial: int) -> str:
     else:
         # 三字名：姓 + 辈分字/随机字 + 名字
         marker = GENERATION_MARKERS[(generation - 1) % len(GENERATION_MARKERS)]
-        # 一半用辈分字，一半用随机第二字，增加多样性
-        if random.random() < 0.5:
-            return f"{surname}{marker}{given}"
-        else:
+        # 嫁入的人不用辈分字
+        if is_married_in or random.random() < 0.5:
             second = random.choice(pool)
             return f"{surname}{given}{second}"
+        else:
+            return f"{surname}{marker}{given}"
 
 
 def maybe_death_year(birth_year: int) -> int | None:
@@ -127,7 +139,7 @@ def generate_family(
 
     marriage_pairs: set[tuple[int, int]] = set()
 
-    def add_member(generation: int, gender: str, father_id: int | None, mother_id: int | None, birth_year: int | None = None) -> int:
+    def add_member(generation: int, gender: str, father_id: int | None, mother_id: int | None, birth_year: int | None = None, is_married_in: bool = False) -> int:
         nonlocal member_id
         byear = birth_year if birth_year is not None else safe_birth_year(base_year, generation)
         dyear = maybe_death_year(byear)
@@ -136,7 +148,7 @@ def generate_family(
         row = MemberRow(
             id=member_id,
             genealogy_id=genealogy_id,
-            name=random_name(surname, gender, generation, member_id),
+            name=random_name(surname, gender, generation, member_id, is_married_in=is_married_in),
             gender=gender,
             birth_year=byear,
             death_year=dyear,
@@ -184,7 +196,7 @@ def generate_family(
 
     # Seed lineage ensuring at least 30 generations.
     founder_male = add_member(generation=1, gender="M", father_id=None, mother_id=None)
-    founder_female = add_member(generation=1, gender="F", father_id=None, mother_id=None)
+    founder_female = add_member(generation=1, gender="F", father_id=None, mother_id=None, is_married_in=True)
     add_marriage(founder_male, founder_female, generation=1)
 
     line_father = founder_male
@@ -208,6 +220,7 @@ def generate_family(
             father_id=None,
             mother_id=None,
             birth_year=child_birth + random.randint(-2, 2),
+            is_married_in=True,
         )
         add_marriage(child_id, spouse_id, generation)
 
@@ -234,7 +247,10 @@ def generate_family(
             elif all_females:
                 mother_id = random.choice(all_females)
 
-        new_member_id = add_member(generation=generation, gender=gender, father_id=father_id, mother_id=mother_id)
+        # Members without any parent in the clan are "married-in"
+        is_married_in = (father_id is None and mother_id is None)
+
+        new_member_id = add_member(generation=generation, gender=gender, father_id=father_id, mother_id=mother_id, is_married_in=is_married_in)
 
         # Partially generate marriages in adult generations.
         if generation >= 3 and random.random() < 0.15:

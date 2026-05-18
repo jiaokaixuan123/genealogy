@@ -73,6 +73,7 @@ class Member(models.Model):
     class Meta:
         ordering = ["id"]
         constraints = [
+            models.CheckConstraint(check=Q(generation__gte=1), name="ck_member_generation_positive"),
             models.CheckConstraint(
                 check=Q(death_year__isnull=True) | Q(birth_year__isnull=True) | Q(death_year__gte=F("birth_year")),
                 name="ck_member_birth_death_order",
@@ -93,6 +94,11 @@ class Member(models.Model):
             errors["father"] = "父亲不能是本人。"
         if self.mother_id and self.mother_id == self.id:
             errors["mother"] = "母亲不能是本人。"
+        if self.father_id and self.mother_id and self.father_id == self.mother_id:
+            errors["father"] = "父母不能是同一人。"
+            errors["mother"] = "父母不能是同一人。"
+        if self.generation is not None and self.generation < 1:
+            errors["generation"] = "辈分必须大于等于1。"
 
         for field_name, parent in (("father", self.father), ("mother", self.mother)):
             if parent is None:
@@ -128,6 +134,12 @@ class Marriage(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(check=~Q(spouse1=F("spouse2")), name="ck_spouse_not_self"),
+            models.CheckConstraint(
+                check=Q(marriage_year__isnull=True)
+                | Q(divorced_year__isnull=True)
+                | Q(divorced_year__gte=F("marriage_year")),
+                name="ck_marriage_year_order",
+            ),
             models.UniqueConstraint(fields=["spouse1", "spouse2"], name="uq_marriage_pair"),
         ]
         indexes = [

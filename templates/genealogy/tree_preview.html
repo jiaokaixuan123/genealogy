@@ -3,69 +3,181 @@
 {% block extra_css %}
 <style>
     .tree-container {
-        padding: 16px;
-        overflow-x: auto;
+        padding: 16px 20px;
+        font-size: 0.88rem;
+        line-height: 1.6;
     }
-    .tree-row {
+
+    /* Each row in the tree */
+    .tree-item {
         display: flex;
         align-items: center;
-        padding: 3px 0;
+        padding: 4px 0;
+        position: relative;
     }
+
+    /* Indent area: contains the vertical/horizontal guide lines */
     .tree-indent {
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
     }
-    .tree-branch {
-        width: 20px;
-        height: 100%;
-        border-left: 2px solid #cbd5e0;
-        margin-right: 0;
+    .tree-indent .indent-unit {
+        width: 24px;
+        height: 28px;
+        position: relative;
+        flex-shrink: 0;
     }
-    .tree-connector {
-        width: 16px;
-        border-bottom: 2px solid #cbd5e0;
+    /* Vertical line through indent unit (continuing from parent above) */
+    .tree-indent .indent-unit.line::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        border-left: 1px solid #cbd5e0;
+    }
+    /* Branch connector: ├── or └── */
+    .tree-indent .indent-unit.branch::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 0;
         height: 50%;
-        align-self: flex-end;
+        border-left: 1px solid #cbd5e0;
     }
-    .tree-card {
+    .tree-indent .indent-unit.branch::after {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        width: 12px;
+        border-top: 1px solid #cbd5e0;
+    }
+    /* Last child branch: └── (no line continuing below) */
+    .tree-indent .indent-unit.branch-last::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 0;
+        height: 50%;
+        border-left: 1px solid #cbd5e0;
+    }
+    .tree-indent .indent-unit.branch-last::after {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        width: 12px;
+        border-top: 1px solid #cbd5e0;
+    }
+
+    /* Node content */
+    .tree-node-content {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 5px 12px;
-        border-radius: 6px;
+        padding: 4px 10px;
+        border-radius: 5px;
         background: #fff;
         border: 1px solid #e2e8f0;
-        font-size: 0.88rem;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-        transition: box-shadow 0.15s;
+        transition: background 0.12s, box-shadow 0.12s;
     }
-    .tree-card:hover {
-        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    .tree-node-content:hover {
+        background: #f7fafc;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.06);
     }
-    .tree-card.depth-0 {
+    .tree-node-content.root-node {
         background: #edf2f7;
-        border-color: #a0aec0;
+        border-color: #4a90d9;
         font-weight: 600;
     }
-    .tree-card .gender-dot {
+
+    .tree-node-content .gender-dot {
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        display: inline-block;
+        flex-shrink: 0;
     }
-    .tree-card .gender-dot.male { background: #5b8def; }
-    .tree-card .gender-dot.female { background: #e57373; }
-    .tree-card .gender-dot.unknown { background: #bdbdbd; }
-    .tree-card .gen-badge {
-        font-size: 0.72rem;
-        padding: 1px 6px;
+    .tree-node-content .gender-dot.male { background: #5b8def; }
+    .tree-node-content .gender-dot.female { background: #e57373; }
+    .tree-node-content .gender-dot.unknown { background: #bdbdbd; }
+
+    .tree-node-content .gen-badge {
+        font-size: 0.7rem;
+        padding: 1px 5px;
         border-radius: 3px;
-        background: #f7fafc;
+        background: #f0f4f8;
         border: 1px solid #e2e8f0;
         color: #718096;
     }
+    .tree-node-content .member-id {
+        font-size: 0.7rem;
+        color: #a0aec0;
+    }
+
+    /* Expand button */
+    .expand-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin-left: 6px;
+        border: 1px solid #cbd5e0;
+        border-radius: 3px;
+        background: #f7fafc;
+        color: #4a5568;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.12s, border-color 0.12s;
+        line-height: 1;
+        padding: 0;
+    }
+    .expand-btn:hover {
+        background: #edf2f7;
+        border-color: #4a90d9;
+        color: #2b6cb0;
+    }
+    .expand-btn.loading {
+        pointer-events: none;
+        opacity: 0.5;
+    }
+
+    /* Lazy-loaded children container */
+    .tree-children {
+        /* no special styling needed, just a wrapper */
+    }
+    .tree-children.hidden {
+        display: none;
+    }
+
+    /* Error message */
+    .expand-error {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 8px;
+        color: #e53e3e;
+        font-size: 0.75rem;
+    }
+    .expand-error .retry-btn {
+        background: none;
+        border: 1px solid #e53e3e;
+        color: #e53e3e;
+        border-radius: 3px;
+        padding: 0 4px;
+        font-size: 0.68rem;
+        cursor: pointer;
+    }
+    .expand-error .retry-btn:hover {
+        background: #fff5f5;
+    }
 </style>
 {% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h3>树形预览 - {{ genealogy.title }}</h3>
@@ -73,8 +185,17 @@
 
 <form method="get" class="row g-2 mb-3 align-items-end">
     <div class="col-auto">
-        <label class="form-label small text-muted mb-1">根成员ID</label>
-        <input type="number" name="root_member_id" class="form-control form-control-sm" placeholder="输入成员ID" value="{{ request.GET.root_member_id }}" style="width: 160px;">
+        <label class="form-label small text-muted mb-1">根成员</label>
+        <input
+            type="text"
+            name="root_member_id"
+            class="form-control form-control-sm js-member-search-input"
+            data-search-url="{% url 'member_search_api' genealogy.id %}"
+            placeholder="输入姓名或ID"
+            value="{{ root_member_label|default:'' }}"
+            style="width: 240px;"
+            autocomplete="off"
+        >
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-primary btn-sm">查询后代</button>
@@ -88,21 +209,8 @@
 
 {% if tree_rows %}
 <div class="card shadow-sm">
-    <div class="tree-container">
-        {% for row in tree_rows %}
-        <div class="tree-row">
-            {% if row.depth > 0 %}
-            <span style="width: {{ row.depth }}em; display: inline-block;"></span>
-            <span class="tree-connector"></span>
-            {% endif %}
-            <span class="tree-card {% if row.depth == 0 %}depth-0{% endif %}">
-                <span class="gender-dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
-                <span>{{ row.name }}</span>
-                <span class="gen-badge">第{{ row.generation }}代</span>
-                <span class="text-muted" style="font-size:0.75rem;">#{{ row.id }}</span>
-            </span>
-        </div>
-        {% endfor %}
+    <div class="tree-container" id="treeContainer">
+        {# Server-rendered tree items will be inserted by JS from tree_nested data #}
     </div>
 </div>
 {% elif root_member %}
@@ -113,5 +221,225 @@
         输入成员ID，查看其后代层级树。
     </div>
 </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if tree_nested %}
+<script>
+(function() {
+    const genealogyId = {{ genealogy.id }};
+    const treeData = {{ tree_nested_json|safe }};
+    const container = document.getElementById('treeContainer');
+
+    /**
+     * Render a nested tree as indented list items with guide lines.
+     * @param {Object} node - tree node with children array
+     * @param {Array} guides - array of booleans, true = draw vertical line at that depth
+     * @param {boolean} isLast - whether this node is the last sibling
+     * @param {boolean} isRoot - whether this is the root node
+     * @param {HTMLElement} parentEl - container element to append into
+     */
+    function renderNode(node, guides, isLast, isRoot, parentEl) {
+        const item = document.createElement('div');
+        item.className = 'tree-item';
+        item.setAttribute('data-member-id', node.id);
+
+        // Build indent with guide lines
+        const indent = document.createElement('span');
+        indent.className = 'tree-indent';
+
+        if (!isRoot) {
+            // Draw guide units for each ancestor level
+            for (let i = 0; i < guides.length; i++) {
+                const unit = document.createElement('span');
+                unit.className = 'indent-unit';
+                if (guides[i]) {
+                    unit.classList.add('line');
+                }
+                indent.appendChild(unit);
+            }
+            // Draw the branch connector for this node
+            const branchUnit = document.createElement('span');
+            branchUnit.className = 'indent-unit';
+            branchUnit.classList.add(isLast ? 'branch-last' : 'branch');
+            indent.appendChild(branchUnit);
+        }
+
+        item.appendChild(indent);
+
+        // Node content
+        const content = document.createElement('span');
+        content.className = 'tree-node-content' + (isRoot ? ' root-node' : '');
+
+        const genderClass = node.gender === 'M' ? 'male' : (node.gender === 'F' ? 'female' : 'unknown');
+        content.innerHTML =
+            `<span class="gender-dot ${genderClass}"></span>` +
+            `<span>${node.name}</span>` +
+            `<span class="gen-badge">第${node.generation}代</span>` +
+            `<span class="member-id">#${node.id}</span>`;
+
+        item.appendChild(content);
+
+        // Expand/collapse button if has_children
+        if (node.has_children) {
+            const btn = document.createElement('button');
+            btn.className = 'expand-btn';
+            btn.setAttribute('data-member-id', node.id);
+
+            if (node.children && node.children.length > 0) {
+                // Already has children loaded: show as expanded (collapse button)
+                btn.textContent = '\u2212';
+                btn.setAttribute('data-action', 'collapse');
+                btn.setAttribute('data-expanded', 'true');
+            } else {
+                // Boundary node: children not loaded yet
+                btn.textContent = '+';
+                btn.setAttribute('data-action', 'expand');
+            }
+
+            btn.addEventListener('click', function() { handleToggle(this); });
+            item.appendChild(btn);
+        }
+
+        parentEl.appendChild(item);
+
+        // Render children recursively
+        if (node.children && node.children.length > 0) {
+            const childContainer = document.createElement('div');
+            childContainer.className = 'tree-children';
+            childContainer.setAttribute('data-parent-id', node.id);
+
+            const newGuides = isRoot ? [] : [...guides, !isLast];
+
+            node.children.forEach(function(child, idx) {
+                const childIsLast = (idx === node.children.length - 1);
+                renderNode(child, newGuides, childIsLast, false, childContainer);
+            });
+
+            parentEl.appendChild(childContainer);
+        }
+    }
+
+    /**
+     * Render lazy-loaded subtree rows (flat with parent_id) into the tree.
+     */
+    function renderSubtreeRows(rows, memberId, parentItem) {
+        // Build nested structure from flat rows
+        const nodeMap = {};
+        rows.forEach(function(r) { nodeMap[r.id] = {...r, children: []}; });
+        const roots = [];
+        rows.forEach(function(r) {
+            if (r.parent_id && nodeMap[r.parent_id]) {
+                nodeMap[r.parent_id].children.push(nodeMap[r.id]);
+            } else {
+                roots.push(nodeMap[r.id]);
+            }
+        });
+
+        // Determine the guide pattern for the insertion point
+        // Count the depth of the parent item by its indent units
+        const parentIndent = parentItem.querySelector('.tree-indent');
+        const parentUnits = parentIndent ? parentIndent.querySelectorAll('.indent-unit') : [];
+        const guides = [];
+        parentUnits.forEach(function(u) {
+            if (u.classList.contains('line')) guides.push(true);
+            else if (u.classList.contains('branch')) guides.push(true);
+            else if (u.classList.contains('branch-last')) guides.push(false);
+            else guides.push(false);
+        });
+        // The parent itself becomes a "line" level for its children
+        guides.push(true);
+
+        const childContainer = document.createElement('div');
+        childContainer.className = 'tree-children';
+        childContainer.setAttribute('data-parent-id', memberId);
+
+        roots.forEach(function(child, idx) {
+            const childIsLast = (idx === roots.length - 1);
+            renderNode(child, guides, childIsLast, false, childContainer);
+        });
+
+        // Insert after the parent item
+        parentItem.insertAdjacentElement('afterend', childContainer);
+    }
+
+    async function expandNode(button) {
+        const memberId = button.getAttribute('data-member-id');
+        if (!memberId) return;
+
+        const existingError = button.parentElement.querySelector('.expand-error');
+        if (existingError) existingError.remove();
+
+        button.classList.add('loading');
+        button.textContent = '⏳';
+
+        try {
+            const resp = await fetch(`/genealogies/${genealogyId}/tree/subtree/?member_id=${memberId}`);
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                throw new Error(err.error || `HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+
+            button.classList.remove('loading');
+            button.textContent = '\u2212';
+            button.setAttribute('data-action', 'collapse');
+            button.setAttribute('data-expanded', 'true');
+
+            if (data.rows && data.rows.length > 0) {
+                const parentItem = button.closest('.tree-item');
+                renderSubtreeRows(data.rows, parseInt(memberId), parentItem);
+            }
+        } catch (err) {
+            button.classList.remove('loading');
+            button.textContent = '+';
+            const errorEl = document.createElement('span');
+            errorEl.className = 'expand-error';
+            errorEl.innerHTML = '<span>加载失败</span><button class="retry-btn" type="button">重试</button>';
+            button.insertAdjacentElement('afterend', errorEl);
+            errorEl.querySelector('.retry-btn').addEventListener('click', function() { expandNode(button); });
+        }
+    }
+
+    function collapseNode(button) {
+        const item = button.closest('.tree-item');
+        if (!item) return;
+        const childContainer = item.nextElementSibling;
+        if (childContainer && childContainer.classList.contains('tree-children')) {
+            childContainer.classList.add('hidden');
+        }
+        button.textContent = '+';
+        button.setAttribute('data-action', 'expand');
+    }
+
+    function reExpandNode(button) {
+        const item = button.closest('.tree-item');
+        if (!item) return;
+        const childContainer = item.nextElementSibling;
+        if (childContainer && childContainer.classList.contains('tree-children')) {
+            childContainer.classList.remove('hidden');
+        }
+        button.textContent = '\u2212';
+        button.setAttribute('data-action', 'collapse');
+    }
+
+    function handleToggle(button) {
+        const action = button.getAttribute('data-action');
+        if (action === 'collapse') {
+            collapseNode(button);
+        } else if (button.getAttribute('data-expanded') === 'true') {
+            reExpandNode(button);
+        } else {
+            expandNode(button);
+        }
+    }
+
+    // Initial render
+    if (treeData && container) {
+        renderNode(treeData, [], true, true, container);
+    }
+})();
+</script>
 {% endif %}
 {% endblock %}

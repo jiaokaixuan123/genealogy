@@ -3,11 +3,27 @@
     [string]$Port = "5432",
     [string]$Database = "family_tree",
     [string]$Username = "postgres",
-    [string]$DataDir = "./exports",
+    [string]$DataDir = "../exports",
     [switch]$Reset
 )
 
 $ErrorActionPreference = "Stop"
+
+# Auto-load .env file if DB_PASSWORD is not already set
+if (-not $env:DB_PASSWORD) {
+    $envFile = Join-Path (Split-Path $PSScriptRoot) ".env"
+    if (Test-Path $envFile) {
+        Get-Content $envFile | ForEach-Object {
+            $line = $_.Trim()
+            if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
+                $key, $value = $line -split "=", 2
+                [System.Environment]::SetEnvironmentVariable($key.Trim(), $value.Trim(), "Process")
+            }
+        }
+        Write-Host "Loaded .env from $envFile" -ForegroundColor Cyan
+    }
+}
+
 $env:PGPASSWORD = $env:DB_PASSWORD
 
 if (-not $env:PGPASSWORD) {

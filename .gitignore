@@ -10,6 +10,8 @@ staticfiles/
 .github
 .idea
 .kiro
+.idea
+.vscode
 .shared
 .venv
 artifacts

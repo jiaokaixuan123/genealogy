@@ -2,69 +2,132 @@
 {% block title %}祖先查询 - {{ genealogy.title }}{% endblock %}
 {% block extra_css %}
 <style>
-    .ancestor-chain {
+    .ancestor-timeline {
         position: relative;
-        padding-left: 24px;
+        padding: 16px 0;
     }
-    .ancestor-chain::before {
-        content: '';
-        position: absolute;
-        left: 11px;
-        top: 0;
-        bottom: 0;
-        width: 2px;
-        background: linear-gradient(to bottom, #a0aec0, #e2e8f0);
+
+    /* Generation group */
+    .gen-group {
+        margin-bottom: 20px;
     }
-    .ancestor-node {
-        position: relative;
-        margin: 8px 0;
-        padding: 8px 14px;
+    .gen-group:last-child {
+        margin-bottom: 0;
+    }
+    .gen-label {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #4a5568;
+        background: #edf2f7;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 2px 8px;
+        margin-bottom: 8px;
+    }
+    .gen-label.gen-self {
+        background: #ebf8ff;
+        border-color: #bee3f8;
+        color: #2b6cb0;
+    }
+
+    .gen-members {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: flex-start;
+    }
+
+    /* Arrow between generations */
+    .gen-arrow {
+        display: flex;
+        justify-content: center;
+        padding: 4px 0;
+        color: #a0aec0;
+        font-size: 1rem;
+    }
+
+    /* Member card */
+    .ancestor-card {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
         background: #fff;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
         box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        display: flex;
-        align-items: center;
-        gap: 10px;
+        font-size: 0.82rem;
+        transition: box-shadow 0.15s;
+        position: relative;
     }
-    .ancestor-node::before {
-        content: '';
-        position: absolute;
-        left: -17px;
-        top: 50%;
-        width: 12px;
-        height: 2px;
-        background: #a0aec0;
+    .ancestor-card:hover {
+        box-shadow: 0 3px 8px rgba(0,0,0,0.1);
     }
-    .ancestor-node.root-node {
-        background: #edf2f7;
-        border-color: #a0aec0;
+    .ancestor-card.self-card {
+        background: #ebf8ff;
+        border-color: #90cdf4;
         font-weight: 600;
     }
-    .ancestor-node .dot {
-        width: 10px;
-        height: 10px;
+
+    .ancestor-card .dot {
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
         flex-shrink: 0;
     }
-    .ancestor-node .dot.male { background: #5b8def; }
-    .ancestor-node .dot.female { background: #e57373; }
-    .ancestor-node .dot.unknown { background: #bdbdbd; }
-    .ancestor-node .relation-tag {
-        font-size: 0.72rem;
-        padding: 1px 6px;
-        border-radius: 3px;
-        background: #ebf4ff;
-        color: #3182ce;
-        border: 1px solid #bee3f8;
-    }
-    .ancestor-node .gen-tag {
-        font-size: 0.72rem;
-        padding: 1px 6px;
+    .ancestor-card .dot.male { background: #5b8def; }
+    .ancestor-card .dot.female { background: #e57373; }
+    .ancestor-card .dot.unknown { background: #bdbdbd; }
+
+    .ancestor-card .gen-badge {
+        font-size: 0.68rem;
+        padding: 1px 5px;
         border-radius: 3px;
         background: #f7fafc;
-        color: #718096;
         border: 1px solid #e2e8f0;
+        color: #718096;
+    }
+    .ancestor-card .member-id {
+        font-size: 0.68rem;
+        color: #a0aec0;
+    }
+
+    /* Relationship tag showing who this person is parent of */
+    .ancestor-card .rel-of {
+        font-size: 0.68rem;
+        padding: 1px 6px;
+        border-radius: 3px;
+        white-space: nowrap;
+    }
+    .ancestor-card .rel-of.father-of {
+        background: #ebf4ff;
+        color: #2b6cb0;
+        border: 1px solid #bee3f8;
+    }
+    .ancestor-card .rel-of.mother-of {
+        background: #fff5f7;
+        color: #97266d;
+        border: 1px solid #fed7e2;
+    }
+
+    /* Stats summary */
+    .ancestor-stats {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+    .stat-item {
+        font-size: 0.8rem;
+        color: #4a5568;
+        background: #f7fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 4px 10px;
+    }
+    .stat-item strong {
+        color: #2d3748;
     }
 </style>
 {% endblock %}
@@ -75,15 +138,24 @@
 
 <form method="get" class="row g-2 mb-3 align-items-end">
     <div class="col-auto">
-        <label class="form-label small text-muted mb-1">成员ID</label>
-        <input type="number" name="member_id" class="form-control form-control-sm" placeholder="输入成员ID" value="{{ request.GET.member_id }}" style="width: 160px;">
+        <label class="form-label small text-muted mb-1">成员</label>
+        <input
+            type="text"
+            name="member_id"
+            class="form-control form-control-sm js-member-search-input"
+            data-search-url="{% url 'member_search_api' genealogy.id %}"
+            placeholder="输入姓名或ID"
+            value="{{ member_label|default:'' }}"
+            style="width: 240px;"
+            autocomplete="off"
+        >
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-primary btn-sm">追溯祖先</button>
     </div>
     {% if member %}
     <div class="col-auto">
-        <span class="text-muted small">查询对象：<strong>{{ member.name }}</strong>（第{{ member.generation }}代）共找到 {{ ancestor_data|length }} 位祖先</span>
+        <span class="text-muted small">查询对象：<strong>{{ member.name }}</strong>（第{{ member.generation }}代）</span>
     </div>
     {% endif %}
 </form>
@@ -91,17 +163,51 @@
 {% if ancestor_data %}
 <div class="card shadow-sm">
     <div class="card-body">
-        <div class="ancestor-chain">
-            {% for row in ancestor_data %}
-            <div class="ancestor-node {% if row.depth == 0 %}root-node{% endif %}">
-                <span class="dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
-                <span>{{ row.name }}</span>
-                <span class="gen-tag">第{{ row.generation }}代</span>
-                {% if row.relation %}
-                <span class="relation-tag">{{ row.relation }}</span>
+        <div class="ancestor-stats">
+            <span class="stat-item">共 <strong>{{ ancestor_data|length }}</strong> 位祖先</span>
+            <span class="stat-item">追溯 <strong>{{ max_depth }}</strong> 代</span>
+        </div>
+
+        <div class="ancestor-timeline">
+            {% regroup ancestor_data by depth as depth_groups %}
+            {% for group in depth_groups %}
+                {% if group.grouper == 0 %}
+                <div class="gen-group">
+                    <div><span class="gen-label gen-self">本人</span></div>
+                    <div class="gen-members">
+                        {% for row in group.list %}
+                        <div class="ancestor-card self-card">
+                            <span class="dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
+                            <span>{{ row.name }}</span>
+                            <span class="gen-badge">第{{ row.generation }}代</span>
+                            <span class="member-id">#{{ row.id }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="gen-arrow">↑</div>
+                <div class="gen-group">
+                    <div><span class="gen-label">上{{ group.grouper }}代</span></div>
+                    <div class="gen-members">
+                        {% for row in group.list %}
+                        <div class="ancestor-card">
+                            <span class="dot {% if row.gender == 'M' %}male{% elif row.gender == 'F' %}female{% else %}unknown{% endif %}"></span>
+                            <span>{{ row.name }}</span>
+                            <span class="gen-badge">第{{ row.generation }}代</span>
+                            {% if row.child_name %}
+                                {% if row.relation == "father" %}
+                                <span class="rel-of father-of">{{ row.child_name }} 的父</span>
+                                {% elif row.relation == "mother" %}
+                                <span class="rel-of mother-of">{{ row.child_name }} 的母</span>
+                                {% endif %}
+                            {% endif %}
+                            <span class="member-id">#{{ row.id }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
                 {% endif %}
-                <span class="text-muted" style="font-size:0.75rem;">#{{ row.id }}</span>
-            </div>
             {% endfor %}
         </div>
     </div>

@@ -1,11 +1,15 @@
-﻿from django.contrib import messages
+﻿import json
+
+import re
+
+from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import GenealogyForm, InviteCollaboratorForm, MarriageForm, MemberForm, RegisterForm
@@ -84,6 +88,15 @@ def _dashboard_selection(request):
     return genealogies, selected_genealogy
 
 
+def _extract_member_id(raw_value):
+    if raw_value in (None, ""):
+        return None
+    match = re.match(r"^#?(\d+)", str(raw_value).strip())
+    if match:
+        return int(match.group(1))
+    return None
+
+
 @login_required
 def dashboard_view(request):
     genealogies, selected_genealogy = _dashboard_selection(request)
@@ -140,7 +153,7 @@ def genealogy_create_view(request):
 @login_required
 def genealogy_edit_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
-    if genealogy.creator != request.user:
+    if not request.user.is_superuser and genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以编辑族谱基本信息。")
 
     form = GenealogyForm(request.POST or None, instance=genealogy)
@@ -155,7 +168,7 @@ def genealogy_edit_view(request, genealogy_id):
 @login_required
 def genealogy_delete_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
-    if genealogy.creator != request.user:
+    if not request.user.is_superuser and genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以删除族谱。")
 
     if request.method == "POST":
@@ -169,7 +182,7 @@ def genealogy_delete_view(request, genealogy_id):
 @login_required
 def genealogy_invite_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
-    if genealogy.creator != request.user:
+    if not request.user.is_superuser and genealogy.creator != request.user:
         return HttpResponseForbidden("只有创建者可以邀请协作者。")
 
     form = InviteCollaboratorForm(request.POST or None)
@@ -301,42 +314,105 @@ def marriage_create_view(request, genealogy_id):
 @login_required
 def tree_preview_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
-    root_member_id = request.GET.get("root_member_id")
+    root_member_input = request.GET.get("root_member_id", "")
+    root_member_id = _extract_member_id(root_member_input)
 
     tree_rows = []
+    tree_nested = None
+    tree_nested_json = "null"
     root_member = None
-    if root_member_id:
-        root_member = genealogy.members.filter(id=root_member_id).first()
-        if root_member:
-            tree_rows = descendant_rows(genealogy.id, root_member.id)
+    root_member_label = root_member_input
+    if root_member_input:
+        if root_member_id is None:
+            messages.error(request, "成员ID格式不正确，请输入数字ID或从搜索结果选择。")
         else:
-            messages.error(request, "输入的成员ID不存在。")
+            root_member = genealogy.members.filter(id=root_member_id).first()
+            if root_member:
+                root_member_label = f"#{root_member.id} {root_member.name}（第{root_member.generation}代）"
+                tree_rows = descendant_rows(genealogy.id, root_member.id, max_depth=3)
+                # Build nested tree structure for top-down rendering
+                tree_nested = _build_nested_tree(tree_rows)
+                if tree_nested:
+                    tree_nested_json = json.dumps(tree_nested, ensure_ascii=False)
+            else:
+                messages.error(request, "输入的成员ID不存在。")
 
     return render(
         request,
         "genealogy/tree_preview.html",
-        {"genealogy": genealogy, "root_member": root_member, "tree_rows": tree_rows},
+        {"genealogy": genealogy, "root_member": root_member, "root_member_label": root_member_label, "tree_rows": tree_rows,
+         "tree_nested": tree_nested, "tree_nested_json": tree_nested_json},
     )
+
+
+def _build_nested_tree(rows):
+    """Build a nested tree structure from flat descendant_rows result.
+    
+    Returns the root node dict with a 'children' list, recursively nested.
+    Each node: {id, name, gender, generation, depth, has_children, children: [...]}
+    """
+    if not rows:
+        return None
+
+    unique_rows = []
+    seen_ids = set()
+    for row in rows:
+        if row["id"] in seen_ids:
+            continue
+        seen_ids.add(row["id"])
+        unique_rows.append(row)
+
+    nodes = {}
+    for row in unique_rows:
+        nodes[row["id"]] = {**row, "children": []}
+
+    root = None
+    for row in unique_rows:
+        node = nodes[row["id"]]
+        if row["depth"] == 0:
+            root = node
+        else:
+            parent_id = row.get("parent_id")
+            if parent_id and parent_id in nodes:
+                nodes[parent_id]["children"].append(node)
+
+    return root
 
 
 @login_required
 def ancestor_query_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
-    member_id = request.GET.get("member_id")
+    member_input = request.GET.get("member_id", "")
+    member_id = _extract_member_id(member_input)
 
     ancestor_data = []
     member = None
-    if member_id:
-        member = genealogy.members.filter(id=member_id).first()
-        if member:
-            ancestor_data = ancestor_rows(genealogy.id, member.id)
+    member_label = member_input
+    max_depth = 0
+    if member_input:
+        if member_id is None:
+            messages.error(request, "成员ID格式不正确，请输入数字ID或从搜索结果选择。")
         else:
-            messages.error(request, "输入的成员ID不存在。")
+            member = genealogy.members.filter(id=member_id).first()
+            if member:
+                member_label = f"#{member.id} {member.name}（第{member.generation}代）"
+                ancestor_data = ancestor_rows(genealogy.id, member.id)
+                if ancestor_data:
+                    max_depth = max(row["depth"] for row in ancestor_data)
+                    # Build a name lookup so we can show "XXX 的父/母" for each ancestor
+                    name_map = {row["id"]: row["name"] for row in ancestor_data}
+                    for row in ancestor_data:
+                        if row["child_id"] and row["child_id"] in name_map:
+                            row["child_name"] = name_map[row["child_id"]]
+                        else:
+                            row["child_name"] = None
+            else:
+                messages.error(request, "输入的成员ID不存在。")
 
     return render(
         request,
         "genealogy/ancestor_query.html",
-        {"genealogy": genealogy, "member": member, "ancestor_data": ancestor_data},
+        {"genealogy": genealogy, "member": member, "member_label": member_label, "ancestor_data": ancestor_data, "max_depth": max_depth},
     )
 
 
@@ -344,23 +420,33 @@ def ancestor_query_view(request, genealogy_id):
 def kinship_query_view(request, genealogy_id):
     genealogy = _genealogy_for_user(request.user, genealogy_id, request)
 
-    member_a = request.GET.get("member_a")
-    member_b = request.GET.get("member_b")
+    member_a_input = request.GET.get("member_a", "")
+    member_b_input = request.GET.get("member_b", "")
+    member_a = _extract_member_id(member_a_input)
+    member_b = _extract_member_id(member_b_input)
 
     result_text = None
     result_graph = None
     has_relation = None
+    member_a_label = member_a_input
+    member_b_label = member_b_input
 
-    if member_a and member_b:
-        if member_a == member_b:
+    if member_a_input or member_b_input:
+        if member_a is None or member_b is None:
+            messages.error(request, "请为成员A和成员B输入有效ID，或从搜索结果选择。")
+        elif member_a == member_b:
             result_text = "两人是同一成员。"
             has_relation = True
         else:
-            exists_a = genealogy.members.filter(id=member_a).exists()
-            exists_b = genealogy.members.filter(id=member_b).exists()
+            member_a_obj = genealogy.members.filter(id=member_a).first()
+            member_b_obj = genealogy.members.filter(id=member_b).first()
+            exists_a = member_a_obj is not None
+            exists_b = member_b_obj is not None
             if not exists_a or not exists_b:
                 messages.error(request, "至少有一个成员ID不存在。")
             else:
+                member_a_label = f"#{member_a_obj.id} {member_a_obj.name}（第{member_a_obj.generation}代）"
+                member_b_label = f"#{member_b_obj.id} {member_b_obj.name}（第{member_b_obj.generation}代）"
                 path_info = kinship_path(genealogy.id, int(member_a), int(member_b))
                 if path_info:
                     has_relation = True
@@ -378,8 +464,8 @@ def kinship_query_view(request, genealogy_id):
             "result_text": result_text,
             "result_graph": result_graph,
             "has_relation": has_relation,
-            "member_a": member_a,
-            "member_b": member_b,
+            "member_a": member_a_label,
+            "member_b": member_b_label,
         },
     )
 
@@ -404,3 +490,61 @@ def member_relation_view(request, genealogy_id, member_id):
             "children": children,
         },
     )
+
+
+@login_required
+def subtree_api_view(request, genealogy_id):
+    """AJAX端点：返回指定成员3代以内子树的JSON数据"""
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
+    member_id = request.GET.get("member_id")
+
+    if not member_id:
+        return JsonResponse({"error": "member_id is required"}, status=400)
+
+    member = genealogy.members.filter(id=member_id).first()
+    if not member:
+        return JsonResponse({"error": "Member not found"}, status=404)
+
+    rows = descendant_rows(genealogy.id, int(member_id), max_depth=1)
+    # 排除根节点本身（depth=0），只返回其后代
+    children_rows = [r for r in rows if r["depth"] > 0]
+
+    return JsonResponse({"rows": children_rows})
+
+
+@login_required
+def member_search_api_view(request, genealogy_id):
+    genealogy = _genealogy_for_user(request.user, genealogy_id, request)
+    query = request.GET.get("q", "").strip()
+    limit_raw = request.GET.get("limit", "20")
+
+    try:
+        limit = max(1, min(int(limit_raw), 50))
+    except ValueError:
+        limit = 20
+
+    if not query:
+        return JsonResponse({"results": []})
+
+    conditions = Q(name__icontains=query)
+    if query.isdigit():
+        conditions = Q(id=int(query)) | conditions
+    elif query.startswith("#") and query[1:].isdigit():
+        conditions = Q(id=int(query[1:])) | conditions
+
+    members = (
+        genealogy.members.filter(conditions)
+        .only("id", "name", "generation")
+        .order_by("id")[:limit]
+    )
+
+    payload = [
+        {
+            "id": member.id,
+            "name": member.name,
+            "generation": member.generation,
+            "label": f"#{member.id} {member.name}（第{member.generation}代）",
+        }
+        for member in members
+    ]
+    return JsonResponse({"results": payload})
